@@ -6,3 +6,5 @@
 - Release: bump `VERSION` in caddy.js, commit to main, `git push origin main:stable`, then ask the user to open `https://purge.jsdelivr.net/gh/pakmanscoop/CADDY@stable/viewer/caddy.js` (the sandbox can't reach it). Tag pushes are blocked from Claude's sandbox; the user can tag on GitHub if wanted.
 - Test locally before releasing: serve the repo, map `caddy` to `./viewer/caddy.js` and three to a local copy, open the example, and check the console. In Claude's cloud sandbox cdn.jsdelivr.net is blocked, so npm-install three@0.160.0 and run headless Chrome.
 - Performance comes first. The section slider must stay live: no `material.needsUpdate` or panel rebuild on every move.
+- After publishing a model page as an artifact, declare `{"comments":{"customAnchors":true},"assets":{}}` on it so the comment tool works.
+- When a comment wakes you on a model: read_comments for the thread, parse the anchor (`Parts · kind @ x,y,z`), read the detail line (version, camera, section, image /_blob/ urls), look at the images with read_asset, change the MODEL, append a version, republish, and reply in the thread.

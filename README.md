@@ -16,7 +16,19 @@ mount(MODEL);
 </script>
 ```
 
-See `examples/incense-holder.html` for a complete page. The MODEL format is documented at the top of `viewer/caddy.js` and in the `hash-3d-viewer` skill.
+See `examples/incense-holder.html` for a complete page.
+
+## Comments for Claude
+
+The speech-bubble tool (M) picks a part, or a rectangle, ellipse or lasso area. It snapshots the view with the selection marked, lets you draw on it or paste/drop/attach an annotated image, then opens the artifact's comment box pinned to that 3D spot. "Send to Claude" there wakes the model's thread.
+
+Each artifact page needs these capabilities declared once (Claude does this with `declare_capabilities` after the first publish):
+
+```json
+{"comments":{"customAnchors":true},"assets":{}}
+```
+
+A comment's anchor reads `Parts · kind @ x,y,z` (world mm), its detail line has the model version, camera, section, render mode and the image links (`/_blob/…`, read them with `read_asset`). The MODEL format is documented at the top of `viewer/caddy.js` and in the `hash-3d-viewer` skill.
 
 ## Channels
 
