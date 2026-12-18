@@ -1,11 +1,20 @@
 {
   "name": "caddy3d",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "description": "CADDY 3D sheet viewer for Noah & Grey and Hash Inc. models: Fusion-style navigation, view cube, cross sections, render modes and feedback rounds, in one ES module.",
   "type": "module",
   "main": "viewer/caddy.js",
-  "files": ["viewer/caddy.js"],
-  "peerDependencies": { "three": "0.160.0" },
-  "repository": { "type": "git", "url": "git+https://github.com/pakmanscoop/CADDY.git" },
+  "files": [
+    "viewer/caddy.js",
+    "docs/model-rules.md",
+    "examples/incense-holder.html"
+  ],
+  "peerDependencies": {
+    "three": "0.160.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pakmanscoop/CADDY.git"
+  },
   "license": "UNLICENSED"
 }
