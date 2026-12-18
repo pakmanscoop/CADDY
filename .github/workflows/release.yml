@@ -16,6 +16,8 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
+      - name: npm 11 (trusted publishing needs 11.5.1+)
+        run: npm install -g npm@11
       - name: Check versions match
         run: |
           PKG=$(node -p "require('./package.json').version")
