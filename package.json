@@ -1,0 +1,11 @@
+{
+  "name": "hash-caddy",
+  "version": "1.1.0",
+  "description": "Hash Inc. 3D sheet viewer: Fusion-style navigation, view cube, cross sections, render modes and comments for Claude, in one ES module.",
+  "type": "module",
+  "main": "viewer/caddy.js",
+  "files": ["viewer/caddy.js"],
+  "peerDependencies": { "three": "0.160.0" },
+  "repository": { "type": "git", "url": "git+https://github.com/pakmanscoop/CADDY.git" },
+  "license": "UNLICENSED"
+}

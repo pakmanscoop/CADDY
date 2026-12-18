@@ -1,9 +1,9 @@
 # CADDY: shared 3D viewer
 
-- `viewer/caddy.js` is the single source of the Hash Inc. 3D viewer (Fusion-style navigation, view cube, cross sections, render modes). Every model page imports it from jsdelivr (`gh/pakmanscoop/CADDY@stable`). Never copy the viewer code into a model page.
+- `viewer/caddy.js` is the single source of the Hash Inc. 3D viewer (Fusion-style navigation, view cube, cross sections, render modes). Every model page imports it from jsdelivr as the npm package `hash-caddy@1` (artifact pages block jsdelivr `/gh/` paths; `/npm/` is allowed). Never copy the viewer code into a model page.
 - Model pages contain only the import map, `const MODEL={...}` and `mount(MODEL)`. See `examples/incense-holder.html`.
 - Keep the MODEL format backwards compatible within a major version. A breaking change needs a new file (viewer/caddy2.js).
-- Release: bump `VERSION` in caddy.js, commit to main, `git push origin main:stable`, then ask the user to open `https://purge.jsdelivr.net/gh/pakmanscoop/CADDY@stable/viewer/caddy.js` (the sandbox can't reach it). Tag pushes are blocked from Claude's sandbox; the user can tag on GitHub if wanted.
+- Release: bump the version in package.json and `VERSION` in caddy.js (must match), commit to main, `git push origin main:stable`. The GitHub workflow publishes to npm (needs the NPM_TOKEN secret). Then ask the user to open `https://purge.jsdelivr.net/npm/hash-caddy@1/viewer/caddy.js`. Fallback for a page that can't use the CDN: `python3 tools/inline.py`.
 - Test locally before releasing: serve the repo, map `caddy` to `./viewer/caddy.js` and three to a local copy, open the example, and check the console. In Claude's cloud sandbox cdn.jsdelivr.net is blocked, so npm-install three@0.160.0 and run headless Chrome.
 - Performance comes first. The section slider must stay live: no `material.needsUpdate` or panel rebuild on every move.
 - After publishing a model page as an artifact, declare `{"comments":{"customAnchors":true},"assets":{}}` on it so the comment tool works.
