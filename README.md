@@ -20,13 +20,12 @@ See `examples/incense-holder.html` for a complete page.
 
 ## Feedback rounds
 
-Feedback goes into the model's Claude thread as one message, not as artifact comments.
+Feedback stays in the model's Claude thread, not in artifact comments.
 
 1. The speech-bubble tool (M) picks a part, or a rectangle, ellipse or lasso area. A note card opens with a snapshot of the view (selection marked). Draw on it, paste/drop/attach photos, type the note, "Add to round" (Cmd/Ctrl+Enter). The tool stays on for the next note.
-2. Each note gets a numbered pin on the model. The Round list (menu > Round) edits or removes notes. The round is kept in the browser (localStorage, per model) until you clear it.
-3. When the round is done: "Copy sheet" puts one PNG on the clipboard (all notes, numbered, with snapshots, drawings and photos). Paste it into the thread. Then "Copy text" and paste the numbered notes (parts, 3D point in mm, camera, section) under it, plus your own message. "Save sheet" downloads the PNG if the clipboard is blocked.
-
-Claude reads the sheet image and the text together and makes all changes as the next version. No artifact capabilities are needed (downloads is used if declared).
+2. Each note gets a numbered pin on the model. The Round list (menu > Round) edits or removes notes.
+3. **Saved on the model.** When the page is a Claude artifact that declares `{"db":{},"assets":{},"downloads":{}}`, every note (photos and snapshot uploaded as assets) is saved in the artifact's database as you add it, in collection `notes` (one doc per note: parts, kind, point, camera, section, note, shot, imgs, status, reply). Panel settings (parameters, render mode, section, hidden parts, camera) are saved to doc `state/view` every couple of seconds when they change. Settings come back on reload; parameters and hidden parts only while the model version is the same. Claude reads open notes with db_list when you next write in the thread, makes the changes, and sets `status:"done"` plus a short `reply` on each; done notes turn grey with a tick and the reply. Without those capabilities notes stay in the browser (localStorage); old local notes are uploaded on first load with db.
+4. **Copy sheet / Copy text** still work as a manual path: one PNG with every open note, plus the numbered text. "Save sheet" downloads the PNG.
 
 The MODEL format is documented at the top of `viewer/caddy.js` and in the 3D viewer skill.
 
