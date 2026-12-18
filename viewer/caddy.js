@@ -9,7 +9,7 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 export {THREE};
-export const VERSION='1.3.0';
+export const VERSION='1.3.1';
 const V3=THREE.Vector3;
 export function lathe(pts){return new THREE.LatheGeometry(pts.map(([r,y])=>new THREE.Vector2(Math.max(r,0),y)),96)}
 export function meshB64(v,i){const d=(s,T)=>{const b=atob(s),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);return new T(u.buffer)};const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(d(v,Float32Array),3));g.setIndex(new THREE.BufferAttribute(d(i,Uint32Array),1));g.computeVertexNormals();return g}
@@ -752,10 +752,10 @@ for(const it of FB.round){if(!it.id)it.id=nid();if(!it.created)it.created=Date.n
 const SY={db:null,as:null,live:false,stateKey:'',stateT:0};
 function dataBlob(u){const i=u.indexOf(','),bin=atob(u.slice(i+1)),a=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)a[k]=bin.charCodeAt(k);return new Blob([a],{type:u.slice(5,u.indexOf(';'))})}
 async function upl(u){if(!u||!u.startsWith('data:')||!SY.as)return u;const r=await SY.as.upload(dataBlob(u));return '/_blob/'+r.id}
-function syncMsg(t){const p=$('fblist').querySelector('.sy');if(p)p.textContent=t}
+function syncMsg(t){flMsg(t)}
 async function syncPut(it){if(!SY.live)return;try{const shot=await upl(it.shot),imgs=[];for(const u of it.imgs)imgs.push(await upl(u));it.shot=shot;it.imgs=imgs;
     const d={...it};delete d.poly;delete d.at;delete d.n;await SY.db.doc('notes/'+it.id).set(d)}catch(e){syncMsg('Could not save to the model: '+(e&&e.message||e))}}
-async function syncDel(it){if(!SY.live||!it||!it.id)return;try{await SY.db.doc('notes/'+it.id).delete()}catch(e){syncMsg('Could not delete: '+(e&&e.message||e))}}
+async function syncDel(it){if(!SY.live||!it||!it.id)return;try{await SY.db.doc('notes/'+it.id).delete();if(SY.as)for(const u of [it.shot,...(it.imgs||[])])if(typeof u==='string'&&u.startsWith('/_blob/'))await SY.as.delete(u.slice(7)).catch(()=>{})}catch(e){syncMsg('Could not delete: '+(e&&e.message||e))}}
 function viewState(){return {ver:LAST?LAST.v:'',params:JSON.parse(JSON.stringify(P)),render:RM,section:secOn?{id:secOn.id,offset:+secOff.toFixed(3),flip:secFlip}:null,hidden:comps.map((c,i)=>c.show?-1:i).filter(i=>i>=0),hiddenParts:comps.filter(c=>!c.show).map(c=>c.name)}}
 function applyState(st){if(!st)return;const same=st.ver===(LAST?LAST.v:'');
   if(same&&st.params)for(const id in st.params)if(P[id])for(const k in st.params[id]){const c=MODEL.components.find(c=>c.id===id),pr=c&&c.params.find(p=>p.key===k);if(pr)P[id][k]=Math.min(pr.max,Math.max(pr.min,+st.params[id][k]))}
@@ -871,9 +871,8 @@ function fbList(on){FB.listOpen=on;const el=$('fblist');el.classList.toggle('sho
   el.innerHTML=`<header><b>Round · ${open} open${done?` · ${done} done`:''}</b><button data-fl="close" title="Close" aria-label="Close">${X_ICON}</button></header>
   <ol>${R.map((it,i)=>`<li class="${isDone(it)?'done':''}"><button data-fl="edit" data-i="${i}" class="it"><i>${isDone(it)?'✓':i+1}</i><span><b></b><em></em></span></button><button data-fl="del" data-i="${i}" title="Remove" aria-label="Remove note ${i+1}">${X_ICON}</button></li>`).join('')}</ol>
   ${R.length?'':'<p class="m">Pick a selection tool and add notes. They stay here until you clear them.</p>'}
-  <p class="m sy">${SY.live?'Saved on this model. Claude reads open notes when you write in the thread.':'Kept in this browser. Copy sheet + text into the thread.'}</p>
-  <div class="go"><button data-fl="text" ${open?'':'disabled'}>Copy text</button><button data-fl="sheet" class="pri" ${open?'':'disabled'}>Copy sheet</button></div>
-  <div class="go sub"><button data-fl="save" ${open?'':'disabled'}>Save sheet</button>${done?'<button data-fl="cleardone">Clear done</button>':''}<button data-fl="clear" ${R.length?'':'disabled'}>Clear all</button><p></p></div>`;
+  <div class="go"><button data-fl="save" ${open?'':'disabled'}>Save sheet</button><button data-fl="sheet" class="pri" ${open?'':'disabled'}>Copy sheet</button></div>
+  <div class="go sub">${done?'<button data-fl="cleardone">Clear done</button>':''}<button data-fl="clear" ${R.length?'':'disabled'}>Clear all</button><p></p></div>`;
   el.querySelectorAll('li').forEach((li,i)=>{const it=R[i];li.querySelector('b').textContent=`${partNames(it.parts)} · ${it.kind}`;li.querySelector('em').textContent=isDone(it)&&it.reply?'Claude: '+it.reply:(it.note||'(no note)')})}
 function flMsg(t){const p=$('fblist').querySelector('.sub p');if(p)p.textContent=t}
 $('fblist').addEventListener('click',async e=>{const b=e.target.closest('[data-fl]');if(!b)return;const f=b.dataset.fl,i=+b.dataset.i;
@@ -882,17 +881,14 @@ $('fblist').addEventListener('click',async e=>{const b=e.target.closest('[data-f
   else if(f==='edit'){const it=FB.round[i];FB.sel={...it,shot0:it.shot};FB.edit=i;FB.imgs=it.imgs.slice();const im=new Image();im.src=it.shot;await im.decode();
     const c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);FB.shot=c;
     const p=pinXY(it.point);FB.sel.at=p?[p.x,p.y]:[200,200];fbOpenCard(it.note)}
-  else if(f==='text'){try{await navigator.clipboard.writeText(roundText());flMsg('Text copied. Paste it in the thread.')}catch(_){flMsg('Clipboard blocked here.')}}
   else if(f==='sheet'){flMsg('Building sheet…');const c=await roundSheet();const blob=await new Promise(r=>c.toBlob(r,'image/png'));
-    try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);flMsg('Sheet copied. Paste it in the thread, then Copy text.')}catch(_){flMsg('Clipboard blocked here. Use Save sheet.')}}
+    try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);flMsg('Sheet copied. Paste it in the thread.')}catch(_){flMsg('Clipboard blocked here. Use Save sheet.')}}
   else if(f==='save'){const c=await roundSheet();const blob=await new Promise(r=>c.toBlob(r,'image/png'));const name=`${(MODEL.name||'model').replace(/[^\w-]+/g,'-')}-feedback-${LAST?LAST.v:''}.png`;
     const dl=window.claude&&window.claude.use?await window.claude.use('downloads').catch(()=>null):null;
     try{if(dl&&dl.save)await dl.save(blob,{filename:name});else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}flMsg('Saved '+name)}catch(_){flMsg('Download blocked here.')}}
   else if(f==='clear'){if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Sure? Clear all';return}const old=FB.round;FB.round=[];saveRound();fbBadge();fbList(true);placePins();old.forEach(syncDel)}
   else if(f==='cleardone'){const old=FB.round.filter(isDone);FB.round=FB.round.filter(it=>!isDone(it));saveRound();fbBadge();fbList(true);placePins();old.forEach(syncDel)}});
 const openItems=()=>FB.round.map((it,i)=>({...it,n:i+1})).filter(it=>!isDone(it));
-function roundText(){const R=openItems(),head=`Feedback round on ${MODEL.name||'model'} ${LAST?LAST.v:''} (${R.length} note${R.length===1?'':'s'}, CADDY ${VERSION}). Numbers match the sheet image.`;
-  return [head,...R.map(it=>`${it.n}. ${it.parts.join(', ')} · ${it.kind} @ ${it.point.join(', ')} mm: ${it.note||'(see image)'}\n   camera ${it.cam.pos.join(',')} → ${it.cam.look.join(',')}${it.section?' · section '+it.section:''}${it.imgs.length?` · ${it.imgs.length} photo${it.imgs.length>1?'s':''} on the sheet`:''}`)].join('\n')}
 function wrap(x,t,w){const words=String(t).split(/\s+/),out=[];let l='';for(const wd of words){const tt=l?l+' '+wd:wd;if(x.measureText(tt).width>w&&l){out.push(l);l=wd}else l=tt}if(l)out.push(l);return out}
 async function roundSheet(){const R=openItems(),cols=R.length>1?2:1,W=cols===2?1800:1000,pad=28,cw=(W-pad*(cols+1))/cols,font='"Source Code Pro",ui-monospace,monospace';
   const load=u=>new Promise(r=>{const im=new Image();im.onload=()=>r(im);im.onerror=()=>r(null);im.src=u});
