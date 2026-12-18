@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incense holder 3D sheet</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","caddy":"https://cdn.jsdelivr.net/gh/pakmanscoop/CADDY@1/viewer/caddy.js"}}</script>
+</head>
+<body>
+<script type="module">
+import {mount,lathe,meshB64,THREE} from 'caddy';
+const MODEL={
+  name:'Incense holder',ref:'DEMO-001',material:'Oak / brass / steel / glass',
+  note:'Sample object: replace with the real part.',
+  /* Append one entry every time the model changes. Newest last. */
+  versions:[{v:'V1',date:'2026-12-12',note:'Base, stem, dish'},{v:'V2',date:'2026-12-13',note:'Glass tubes group'},{v:'V3',date:'2026-12-14',note:'Cube controls, toolbar, title block'},{v:'V4',date:'2026-12-16',note:'Crisp section hatching, controls in toolbar'},{v:'V5',date:'2026-12-16',note:'Orbit at cursor, collapsible panel, colour toggle'},{v:'V6',date:'2026-12-16',note:'V hides selection, faded component tree'},{v:'V8',date:'2026-12-17',note:'Smooth live section slider'},{v:'V9',date:'2026-12-17',note:'Render modes: studio, texture, shadows'}],
+  components:[
+    {id:'base',name:'Base',material:'Oak',density:0.75,color:'#c9a676',
+     params:[{key:'d',label:'Diameter',min:60,max:140,step:0.5,value:90,unit:'mm'},
+             {key:'h',label:'Height',min:8,max:40,step:0.5,value:14,unit:'mm'},
+             {key:'ch',label:'Edge chamfer',min:0,max:6,step:0.1,value:2,unit:'mm'},
+             {key:'sock',label:'Socket depth',min:2,max:30,step:0.5,value:8,unit:'mm'}],
+     build:P=>{const b=P.base,R=b.d/2,pr=P.stem.pd/2,sk=Math.min(b.sock,b.h-2),ch=Math.min(b.ch,b.h-1,R-pr-1);
+       return lathe([[0,0],[R,0],[R,b.h-ch],[R-ch,b.h],[pr,b.h],[pr,b.h-sk],[0,b.h-sk]])}},
+    {id:'stem',name:'Stem',material:'Brass',density:8.5,color:'#b8924f',
+     params:[{key:'L',label:'Height',min:60,max:220,step:0.5,value:110,unit:'mm'},
+             {key:'sd',label:'Shaft diameter',min:6,max:30,step:0.1,value:14,unit:'mm'},
+             {key:'nd',label:'Neck diameter',min:3,max:30,step:0.1,value:5.5,unit:'mm'},
+             {key:'np',label:'Neck position',min:0.15,max:0.85,step:0.01,value:0.62,unit:'×H'},
+             {key:'pd',label:'Pin diameter',min:3,max:12,step:0.1,value:6,unit:'mm'}],
+     build:P=>{const s=P.stem,b=P.base,y0=b.h-Math.min(b.sock,b.h-2),sr=s.sd/2,nr=Math.min(s.nd,s.sd)/2,pr=Math.min(s.pd,s.sd)/2,top=b.h+s.L,pts=[[0,y0],[pr,y0],[pr,b.h]];
+       for(let i=0;i<=40;i++){const t=i/40,w=0.09,r=sr-(sr-nr)*Math.exp(-(((t-s.np)/w)**2));pts.push([Math.max(r,pr*0.4),b.h+s.L*t])}
+       pts.push([pr,top],[pr,top+4],[0,top+4]);return lathe(pts)}},
+    {id:'dish',name:'Dish',material:'Steel',density:7.9,color:'#9aa3ab',
+     params:[{key:'D',label:'Diameter',min:40,max:160,step:0.5,value:96,unit:'mm'},
+             {key:'dp',label:'Depth',min:10,max:40,step:0.5,value:18,unit:'mm'},
+             {key:'th',label:'Wall',min:1,max:8,step:0.1,value:3,unit:'mm'},
+             {key:'ft',label:'Floor',min:6,max:20,step:0.1,value:9,unit:'mm'},
+             {key:'hd',label:'Stick hole depth',min:1,max:14,step:0.1,value:4,unit:'mm'},
+             {key:'hs',label:'Stick hole diameter',min:1.2,max:4,step:0.1,value:2.4,unit:'mm'}],
+     build:P=>{const d=P.dish,yb=P.base.h+P.stem.L,R=d.D/2,pr=P.stem.pd/2,hr=d.hs/2,ft=Math.min(d.ft,d.dp-2),hd=Math.min(d.hd,ft-4.6),r0=Math.max(R*0.5,pr+3),th=Math.min(d.th,R-r0-1),pts=[[0,4],[pr,4],[pr,0],[r0,0]];
+       for(let i=1;i<=16;i++){const t=i/16;pts.push([r0+(R-r0)*(1-(1-t)**2),d.dp*t])}
+       for(let i=16;i>=0;i--){const t=i/16;pts.push([hr+(R-th-hr)*(1-(1-t)**2),ft+(d.dp-ft)*t])}
+       pts.push([hr,ft-hd],[0,ft-hd]);return lathe(pts.map(([r,y])=>[r,y+yb]))}},
+    {id:'tubes',name:'Glass tubes',item:'Tube',count:5,material:'Borosilicate',density:2.23,color:'#c4dbe2',
+     params:[{key:'od',label:'Outside diameter',min:6,max:20,step:0.1,value:10,unit:'mm'},
+             {key:'w',label:'Wall',min:0.8,max:3,step:0.1,value:1.2,unit:'mm'},
+             {key:'h',label:'Height',min:20,max:90,step:0.5,value:48,unit:'mm'},
+             {key:'r',label:'Ring radius',min:14,max:64,step:0.5,value:32,unit:'mm'}],
+     build:(P,k)=>{const t=P.tubes,ro=t.od/2,ri=Math.max(ro-t.w,0.3),fb=Math.min(t.w,t.h-1),y=P.base.h,
+       r=THREE.MathUtils.clamp(t.r,P.stem.sd/2+ro+1,P.base.d/2-ro-1),a=k/5*Math.PI*2+Math.PI/2;
+       return lathe([[0,0],[ro,0],[ro,t.h],[ri,t.h],[ri,fb],[0,fb]]).translate(r*Math.cos(a),y,r*Math.sin(a))}}
+  ],
+  sections:[
+    {name:'Stem neck',axis:'y',at:P=>P.base.h+P.stem.L*P.stem.np,note:'least brass'},
+    {name:'Dish floor web',axis:'y',at:P=>{const d=P.dish,ft=Math.min(d.ft,d.dp-2),hd=Math.min(d.hd,ft-4.6);return P.base.h+P.stem.L+(4+ft-hd)/2},note:'between stick hole and pin'}
+  ]
+};
+/* ===================== end of model spec ===================== */
+mount(MODEL);
+</script>
+</body>
+</html>
