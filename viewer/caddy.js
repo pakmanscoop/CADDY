@@ -1,4 +1,4 @@
-/* CADDY viewer: Hash Inc. 3D sheet. One file, loaded by every model page.
+/* CADDY viewer: a 3D sheet for Noah & Grey and Hash Inc. models. One file, loaded by every model page.
    Model pages: import {mount,lathe,meshB64,THREE} from 'caddy'; mount(MODEL);
    Edit this file (or the repo's sources) once and every model updates. */
 import * as THREE from 'three';
@@ -9,12 +9,12 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 export {THREE};
-export const VERSION='1.1.0';
+export const VERSION='1.2.0';
 const V3=THREE.Vector3;
 export function lathe(pts){return new THREE.LatheGeometry(pts.map(([r,y])=>new THREE.Vector2(Math.max(r,0),y)),96)}
 export function meshB64(v,i){const d=(s,T)=>{const b=atob(s),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);return new T(u.buffer)};const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(d(v,Float32Array),3));g.setIndex(new THREE.BufferAttribute(d(i,Uint32Array),1));g.computeVertexNormals();return g}
-const HEAD=`<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNi4zMjMgMzIiIHdpZHRoPSIzNi4zMjMiIGhlaWdodD0iMzIiPjxnIGZpbGw9IiMwMDAiPjxjaXJjbGUgY3g9IjguNzA0IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMjAuMTQ5IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMzEuNTk0IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iNi43MTYiIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIxOC4xNjEiIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIyOS42MDciIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSI0LjcyOSIgY3k9IjI3LjI3MSIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIxNi4xNzQiIGN5PSIyNy4yNzEiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMjcuNjE5IiBjeT0iMjcuMjcxIiByPSI0LjcyOSIvPjwvZz48L3N2Zz4="><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet"><style>
-/* HASH 3D SHEET. Style tokens live here and nowhere else. */
+const HEAD=`<link rel="icon" href="data:,"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet"><style>
+/* CADDY 3D SHEET. Style tokens live here and nowhere else. */
 :root{color-scheme:light dark;--bg:light-dark(#f2efe7,#100e0a);--view:light-dark(#e9e5da,#17140f);--ink:light-dark(#1a1814,#f2efe7);--mute:light-dark(#8a8375,#9a9384);--rule:light-dark(rgba(26,24,20,.45),rgba(242,239,231,.3));--gridc:light-dark(#d3cdbf,#2c2820);--hair:.5px solid var(--rule);--acc:#b2401f;--f:"Source Code Pro",ui-monospace,"SF Mono",Menlo,monospace}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -69,6 +69,20 @@ const BODY=`
 .fbmenu button+button{border-top:var(--hair)}.fbmenu button em{margin-left:auto;font-style:normal;color:var(--mute)}
 .fbmenu button.on{background:var(--ink);color:var(--bg)}.fbmenu button.on em{color:inherit;opacity:.7}.fbmenu button:not(.on):hover{color:var(--acc)}
 .axb button#fbb.on{background:var(--acc);color:#fff}
+.axb button#fbb{position:relative}.axb button#fbb[data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;right:1px;top:1px;min-width:11px;height:11px;padding:0 2px;border-radius:6px;background:var(--acc);color:#fff;font-size:8px;line-height:11px;font-weight:600}
+.pins{position:absolute;inset:0;pointer-events:none}
+.pins button{position:absolute;pointer-events:auto;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:1.5px solid #fff;background:var(--acc);color:#fff;font:600 10px/1 var(--f);display:grid;place-items:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.fbcard textarea{display:block;width:100%;border:0;border-bottom:var(--hair);background:transparent;padding:8px 10px;font:12px/1.45 var(--f);resize:vertical;outline:none}
+.fblist{right:10px;bottom:44px;width:300px;max-height:calc(100% - 210px);display:none;flex-direction:column;font-size:12px;z-index:5}.fblist.show{display:flex}
+.fblist header{display:flex;align-items:center;padding:8px 10px;border-bottom:var(--hair);text-transform:uppercase;letter-spacing:.06em}.fblist header b{flex:1;font-weight:500}
+.fblist header button{width:28px;height:28px;display:grid;place-items:center}
+.fblist ol{list-style:none;margin:0;padding:0;overflow:auto;flex:1}.fblist li{display:flex;border-bottom:var(--hair)}.fblist li.hl{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.fblist li .it{flex:1;display:flex;gap:8px;align-items:flex-start;padding:7px 10px;text-align:left}.fblist li .it i{font-style:normal;width:18px;height:18px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-size:10px;flex:none}
+.fblist li .it span{display:flex;flex-direction:column;min-width:0}.fblist li .it b{font-weight:500;text-transform:uppercase;letter-spacing:.04em;font-size:11px}.fblist li .it em{font-style:normal;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fblist li>button:last-child{width:30px;display:grid;place-items:center;color:var(--mute)}.fblist li .it:hover b{color:var(--acc)}
+.fblist .m{padding:10px;margin:0}
+.fblist .go{display:flex;gap:6px;padding:8px 10px;border-top:var(--hair)}.fblist .go button{height:30px;padding:0 10px;border:1px solid var(--ink);text-transform:uppercase;letter-spacing:.08em;font-size:11px}
+.fblist .go button.pri{background:var(--ink);color:var(--bg)}.fblist .go button:disabled{opacity:.35}.fblist .go.sub{border-top:0;padding-top:0;align-items:center}.fblist .go.sub button{border-color:var(--rule)}.fblist .go p{margin:0;color:var(--mute);font-size:11px;flex:1}
 .view.fbmode canvas{cursor:crosshair!important}
 .fbsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .fbsvg path{fill:color-mix(in srgb,var(--acc) 12%,transparent);stroke:var(--acc);stroke-width:1.5;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
@@ -142,11 +156,13 @@ const BODY=`
     <button data-tg="edges" class="on" title="Edges" aria-label="Edges" aria-pressed="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 5 8 2l5.5 3v6L8 14l-5.5-3zM2.5 5 8 8l5.5-3M8 8v6"/></svg></button>
     <button data-tg="grid" class="on" title="Grid" aria-label="Grid" aria-pressed="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2 2h12v12H2zM6 2v12M10 2v12M2 6h12M2 10h12"/></svg></button>
     <button data-tg="box" class="on" title="Selection box" aria-label="Selection box" aria-pressed="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2 1.6"><rect x="2.5" y="2.5" width="11" height="11"/></svg></button><button data-tg="ccol" title="Component colours (C)" aria-label="Component colours" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M8 2v12" /><path d="M2 8h12"/><rect x="2" y="2" width="12" height="12"/><path d="M2 2h6v6H2z" fill="currentColor" stroke="none" opacity=".85"/><path d="M8 8h6v6H8z" fill="currentColor" stroke="none" opacity=".45"/></svg></button><button id="rmode" data-n="" title="Render: CAD (R)" aria-label="Render mode: CAD"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="5.8"/><path d="M5 5.6a3.6 3.6 0 0 1 3-1.6" stroke-linecap="round"/><path d="M2.4 9.2c1.6 1.1 3.5 1.6 5.6 1.6s4-.5 5.6-1.6" opacity=".5"/></svg></button>
-<i></i><button id="fbb" title="Comment for Claude (M)" aria-label="Comment for Claude" aria-haspopup="menu" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 3h11v7.5H7l-3 2.5v-2.5H2.5z"/></svg></button>
+<i></i><button id="fbb" title="Feedback notes (M)" aria-label="Feedback notes" data-n="" aria-haspopup="menu" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 3h11v7.5H7l-3 2.5v-2.5H2.5z"/></svg></button>
   </div>
   <div class="ov fbmenu" id="fbmenu" role="menu" aria-label="Selection tool"></div>
   <svg class="fbsvg" id="fbsvg"></svg>
-  <div class="ov fbcard" id="fbcard" role="dialog" aria-label="Comment for Claude"></div>
+  <div class="pins" id="pins"></div>
+  <div class="ov fbcard" id="fbcard" role="dialog" aria-label="Feedback note"></div>
+  <div class="ov fblist" id="fblist" role="dialog" aria-label="Feedback round"></div>
   <button class="ov ptg" id="ptg" title="Details panel (P)" aria-label="Show details panel" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="2.5" width="12" height="11"/><path d="M10 2.5v11M6.8 6 4.8 8l2 2"/></svg></button>
   <div class="ov secpop" id="secpop" role="dialog" aria-label="Sections"></div>
   <div class="ov secstrip" id="secstrip"></div>
@@ -160,7 +176,6 @@ const BODY=`
 .tb{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--ink);border:1px solid var(--ink)}
 .tb div{padding:7px 9px;background:var(--bg)}
 .tb .w{grid-column:1/-1}
-.tb>div:first-child{position:relative}.tb>div:first-child::after{content:"";position:absolute;right:9px;top:50%;transform:translateY(-50%);width:20px;height:18px;background:var(--ink);-webkit-mask:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNi4zMjMgMzIiIHdpZHRoPSIzNi4zMjMiIGhlaWdodD0iMzIiPjxnIGZpbGw9IiMwMDAiPjxjaXJjbGUgY3g9IjguNzA0IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMjAuMTQ5IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMzEuNTk0IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iNi43MTYiIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIxOC4xNjEiIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIyOS42MDciIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSI0LjcyOSIgY3k9IjI3LjI3MSIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIxNi4xNzQiIGN5PSIyNy4yNzEiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMjcuNjE5IiBjeT0iMjcuMjcxIiByPSI0LjcyOSIvPjwvZz48L3N2Zz4=") center/contain no-repeat;mask:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNi4zMjMgMzIiIHdpZHRoPSIzNi4zMjMiIGhlaWdodD0iMzIiPjxnIGZpbGw9IiMwMDAiPjxjaXJjbGUgY3g9IjguNzA0IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMjAuMTQ5IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMzEuNTk0IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iNi43MTYiIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIxOC4xNjEiIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIyOS42MDciIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSI0LjcyOSIgY3k9IjI3LjI3MSIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIxNi4xNzQiIGN5PSIyNy4yNzEiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMjcuNjE5IiBjeT0iMjcuMjcxIiByPSI0LjcyOSIvPjwvZz48L3N2Zz4=") center/contain no-repeat}
 .tb small{display:block;color:var(--mute);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase}
 .tb strong{font-weight:600;text-transform:uppercase;letter-spacing:.03em}
 .who{display:flex;align-items:center;gap:10px;margin-bottom:12px}
@@ -211,7 +226,7 @@ if(!document.title)document.title=(MODEL.name||'Model')+' · 3D sheet';
 document.body.insertAdjacentHTML('afterbegin',BODY);
 const $=id=>document.getElementById(id);
 /* Section cap colours: strong, distinct hues so neighbouring parts never blend. A part can set cap:'#hex'. */
-const CAPS=['#e3b505','#17a2a2','#d81e5b','#3da35d','#2660a4','#7b4fbf','#b2401f','#8a8375'];/* Glitch palette, hashinc.xyz */
+const CAPS=['#e3b505','#17a2a2','#d81e5b','#3da35d','#2660a4','#7b4fbf','#b2401f','#8a8375'];/* cap colours */
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const fmt=(n,d=1)=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
 const probe=document.createElement('i');probe.style.display='none';document.body.append(probe);
@@ -331,7 +346,7 @@ csDepth.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('gl_Fra
 const hBlur=new THREE.ShaderMaterial(HorizontalBlurShader),vBlur=new THREE.ShaderMaterial(VerticalBlurShader);hBlur.depthTest=vBlur.depthTest=false;
 const blurQ=new THREE.Mesh(new THREE.PlaneGeometry(2,2),hBlur),blurCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
 const shPlane=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.ShadowMaterial({opacity:0.22,toneMapped:false,depthWrite:false}));shPlane.receiveShadow=true;shPlane.visible=false;shPlane.renderOrder=1;scene.add(shPlane);
-let RM=0,csDirty=true,shDirty=true;try{RM=Math.min(3,Math.max(0,+localStorage.getItem('hash3d.rm')||0))}catch(_){}
+let RM=0,csDirty=true,shDirty=true;try{RM=Math.min(3,Math.max(0,+localStorage.getItem('caddy.rm')||0))}catch(_){}
 function blurPass(src,dst,mat,amt){mat.uniforms.tDiffuse.value=src.texture;mat.uniforms[mat===hBlur?'h':'v'].value=amt/256;blurQ.material=mat;renderer.setRenderTarget(dst);renderer.render(blurQ,blurCam)}
 function bakeContact(){csDirty=false;if(RM<1)return;
   const w=diag*1.4,H=Math.max(1,MB.max.y-MB.min.y)*0.6;csGrp.position.set(MC.x,MB.min.y+0.02,MC.z);csPlane.scale.set(w,-1,w);
@@ -346,7 +361,7 @@ function fitSun(){const R=diag*0.75;sun.position.copy(MC).add(new V3(0.35,1.7,0.
   Object.assign(sun.shadow.camera,{left:-R,right:R,top:R,bottom:-R,near:diag*0.2,far:diag*3.2});sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias=-0.0004;sun.shadow.normalBias=diag*0.0012;sun.shadow.radius=4;
   shPlane.position.set(MC.x,MB.min.y+0.01,MC.z);shPlane.scale.set(diag*2,1,diag*2);shDirty=true}
-function setRender(m){RM=(m+4)%4;try{localStorage.setItem('hash3d.rm',RM)}catch(_){}
+function setRender(m){RM=(m+4)%4;try{localStorage.setItem('caddy.rm',RM)}catch(_){}
   const real=RM>0,names=['CAD','Studio','Studio + texture','Studio + texture + shadows'];
   if(real&&!envTex)envTex=pmrem.fromScene(new RoomEnvironment(renderer),0.04).texture;
   scene.environment=real?envTex:null;renderer.toneMapping=real?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;renderer.toneMappingExposure=real?0.88:1;
@@ -689,7 +704,7 @@ function sizeAll(){const w=view.clientWidth,h=view.clientHeight;if(renderer.getP
 const ro=new ResizeObserver(()=>{sizeAll();const w=view.clientWidth,h=view.clientHeight;cam.aspect=w/h;cam.updateProjectionMatrix();dirty=true});ro.observe(view);
 function frame(){
   stepTween();
-  if(dirty){dirty=false;renderNow();placePins()}
+  if(dirty){dirty=false;renderNow();if(FB.round.length)placePins()}
   requestAnimationFrame(frame)}
 function renderNow(){{const w=view.clientWidth,h=view.clientHeight;
     const R=diag*0.9,dc=MC.clone().sub(cam.position).dot(cam.getWorldDirection(new V3()));
@@ -704,8 +719,8 @@ function renderNow(){{const w=view.clientWidth,h=view.clientHeight;
 /* ---------- details panel: hidden by default, toggle, drag to resize ---------- */
 const app=$('app');let panelOn=false;
 const SW_MIN=300,SW_MAX=()=>Math.max(SW_MIN,Math.min(900,innerWidth*0.6));
-function setW(w){w=Math.round(Math.min(SW_MAX(),Math.max(SW_MIN,w)));app.style.setProperty('--sw',w+'px');try{localStorage.setItem('hash3d.sw',w)}catch(_){};return w}
-try{const w=+localStorage.getItem('hash3d.sw');if(w)setW(w)}catch(_){}
+function setW(w){w=Math.round(Math.min(SW_MAX(),Math.max(SW_MIN,w)));app.style.setProperty('--sw',w+'px');try{localStorage.setItem('caddy.sw',w)}catch(_){};return w}
+try{const w=+localStorage.getItem('caddy.sw');if(w)setW(w)}catch(_){}
 function setPanel(on){panelOn=on;app.classList.toggle('closed',!on);const b=$('ptg');b.setAttribute('aria-expanded',on);b.setAttribute('aria-label',on?'Hide details panel':'Show details panel');dirty=true}
 $('ptg').addEventListener('click',()=>setPanel(!panelOn));
 $('ptg').addEventListener('pointerdown',e=>e.stopPropagation());
@@ -715,23 +730,31 @@ grip.addEventListener('pointermove',e=>{if(app.classList.contains('drag'))setW(a
 const endGrip=()=>app.classList.remove('drag');grip.addEventListener('pointerup',endGrip);grip.addEventListener('pointercancel',endGrip);
 grip.addEventListener('keydown',e=>{const cur=$('side').getBoundingClientRect().width;if(e.key==='ArrowLeft'){setW(cur+20);e.preventDefault()}else if(e.key==='ArrowRight'){setW(cur-20);e.preventDefault()}});
 
-/* ---------- comments for Claude ----------
-   Pick a part, or draw a rectangle, ellipse or lasso over the view. The viewer snapshots the view with the selection
-   marked, lets you draw on it or attach your own image (paste, drop or pick a file), then opens the artifact's own
-   comment composer pinned to that 3D spot. Comments sent to Claude from there wake the model's thread with the
-   anchor (parts + world point), a detail line (camera, region, model version) and the image links.
-   Needs the artifact to declare {comments:{customAnchors:true}, assets:{}}; without it, "Copy" puts the note on the clipboard. */
-const FB={tool:null,last:'part',drag:null,sel:null,card:false,shot:null,pen:false,imgs:[],pins:[],ca:null,cm:null,assets:null,composing:null};
+/* ---------- feedback rounds ----------
+   Collect a round of notes, then paste it into the Claude thread in one go.
+   Each note: pick a Part, or draw a Rectangle, Ellipse or Lasso area; the viewer snapshots the view with the
+   selection marked; draw on it, paste/drop/attach photos (e.g. from the annotation tool) and type the note.
+   Notes show as numbered pins on the model and in the round list (stored in this browser per model).
+   "Copy sheet" puts one image with every snapshot and note on the clipboard; "Copy text" puts the notes
+   with parts, 3D points, camera and version as text. Paste both into the thread with your message.
+   "Save sheet" downloads the image if the clipboard is blocked. */
+const FB={tool:null,last:'part',drag:null,sel:null,card:false,shot:null,pen:false,imgs:[],edit:-1,round:[],listOpen:false};
+const RKEY='caddy.round.'+(MODEL.name||'model');
+try{FB.round=JSON.parse(localStorage.getItem(RKEY)||'[]')}catch(_){FB.round=[]}
+const saveRound=()=>{try{localStorage.setItem(RKEY,JSON.stringify(FB.round))}catch(_){/* quota: keep in memory */}};
 const FBT=[['part','Part','<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 5 8 2l5.5 3v6L8 14l-5.5-3zM2.5 5 8 8l5.5-3M8 8v6"/></svg>'],
   ['rect','Rectangle','<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2 1.6"><rect x="2.5" y="3.5" width="11" height="9"/></svg>'],
   ['ellipse','Ellipse','<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2 1.6"><ellipse cx="8" cy="8" rx="5.8" ry="4.6"/></svg>'],
   ['lasso','Lasso','<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 11.5C1.5 10 1.8 4.5 7 3.4s8 1.6 6.8 4.6S7.5 11.6 5.6 11c-1.4-.4-1.9 1.2-.7 2.6"/></svg>']];
+const X_ICON='<svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.3"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>';
 function fbMenu(on){const m=$('fbmenu');m.classList.toggle('show',on);$('fbb').setAttribute('aria-expanded',on);
-  if(on)m.innerHTML=FBT.map(([k,n,ic],i)=>`<button role="menuitemradio" aria-checked="${FB.tool===k}" data-fbt="${k}" class="${FB.tool===k?'on':''}">${ic}${n}<em>${i?'':'click'}</em></button>`).join('')}
+  if(on)m.innerHTML=FBT.map(([k,n,ic],i)=>`<button role="menuitemradio" aria-checked="${FB.tool===k}" data-fbt="${k}" class="${FB.tool===k?'on':''}">${ic}${n}<em>${i?'drag':'click'}</em></button>`).join('')+
+    `<button data-fbt="list" class="${FB.listOpen?'on':''}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><path d="M2.5 4h.5M2.5 8h.5M2.5 12h.5" stroke-width="2"/></svg>Round<em>${FB.round.length} note${FB.round.length===1?'':'s'}</em></button>`}
+function fbBadge(){const b=$('fbb');b.dataset.n=FB.round.length?String(FB.round.length):''}
 function fbSetTool(t){FB.tool=t;if(t)FB.last=t;view.classList.toggle('fbmode',!!t);$('fbb').classList.toggle('on',!!t);fbMenu(false);if(!t)fbShape(null)}
 $('fbb').addEventListener('click',()=>{const open=$('fbmenu').classList.contains('show');if(FB.tool&&!open){fbSetTool(null);return}fbMenu(!open)});
-$('fbmenu').addEventListener('click',e=>{const b=e.target.closest('[data-fbt]');if(b)fbSetTool(b.dataset.fbt)});
-for(const id of ['fbmenu','fbcard','fbb'])$(id).addEventListener('pointerdown',e=>e.stopPropagation());
+$('fbmenu').addEventListener('click',e=>{const b=e.target.closest('[data-fbt]');if(!b)return;if(b.dataset.fbt==='list'){fbMenu(false);fbList(!FB.listOpen);return}fbSetTool(b.dataset.fbt)});
+for(const id of ['fbmenu','fbcard','fbb','fblist'])$(id).addEventListener('pointerdown',e=>e.stopPropagation());
 document.addEventListener('pointerdown',e=>{if($('fbmenu').classList.contains('show')&&!e.target.closest('#fbmenu,#fbb'))fbMenu(false)});
 const local=e=>{const r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
 function shapePts(d=FB.drag){if(!d)return null;const [x0,y0]=d.a,[x1,y1]=d.b;
@@ -739,7 +762,7 @@ function shapePts(d=FB.drag){if(!d)return null;const [x0,y0]=d.a,[x1,y1]=d.b;
   if(d.tool==='ellipse'){const cx=(x0+x1)/2,cy=(y0+y1)/2,rx=Math.abs(x1-x0)/2,ry=Math.abs(y1-y0)/2,o=[];for(let k=0;k<48;k++){const t=k/48*Math.PI*2;o.push([cx+rx*Math.cos(t),cy+ry*Math.sin(t)])}return o}
   return d.pts}
 function fbShape(pts){$('fbsvg').innerHTML=pts&&pts.length>2?`<path d="M${pts.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join('L')}Z"/>`:''}
-function fbDown(e){if(!FB.tool||e.button!==0||e.pointerType==='touch'&&false)return false;if(inCube(e.clientX,e.clientY))return false;
+function fbDown(e){if(!FB.tool||e.button!==0)return false;if(inCube(e.clientX,e.clientY))return false;
   cv.setPointerCapture(e.pointerId);const p=local(e);FB.drag={tool:FB.tool,a:p,b:p,pts:[p],sx:e.clientX,sy:e.clientY};fbCloseCard();return true}
 function fbMove(e){if(!FB.drag)return false;const p=local(e);FB.drag.b=p;if(FB.drag.tool==='lasso'){const l=FB.drag.pts[FB.drag.pts.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])>3)FB.drag.pts.push(p)}
   if(FB.drag.tool!=='part')fbShape(shapePts());return true}
@@ -757,30 +780,31 @@ function fbUp(e){if(!FB.drag)return false;const d=FB.drag;FB.drag=null;const r=c
   if(parts.length===1)select(selOfComp(parts[0]));else select({key:'fb',name:'Selection',comps:parts,spec:null,shared:false});
   fbTarget({kind:'area',parts,point:acc,poly:P,at:[x1,(y0+y1)/2]});return true}
 const f1=v=>(Math.round(v*10)/10).toString();
-function partNames(parts){const nm=[...new Set(parts.map(c=>c.name))];return nm.length>3?nm.slice(0,3).join(', ')+` +${nm.length-3}`:nm.join(', ')}
-function anchorOf(t){return `${partNames(t.parts)} · ${t.kind} @ ${f1(t.point.x)},${f1(t.point.y)},${f1(t.point.z)}`.slice(0,250)}
-const ANCH=/@\s*(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)\s*$/;
-async function snapshot(t){box.visible=false;renderNow();const src=cv.toDataURL('image/png');box.visible=!!sel&&TG.box;dirty=true;
-  const im=new Image();im.src=src;await im.decode();const pr=renderer.getPixelRatio(),W=im.width,H=im.height,k=Math.min(1,1600/W);
+function partNames(names){const nm=[...new Set(names)];return nm.length>3?nm.slice(0,3).join(', ')+` +${nm.length-3}`:nm.join(', ')}
+async function snapshot(t){box.visible=false;const pv=$('pins').style.display;renderNow();const src=cv.toDataURL('image/png');box.visible=!!sel&&TG.box;dirty=true;
+  const im=new Image();im.src=src;await im.decode();const pr=renderer.getPixelRatio(),W=im.width,H=im.height,k=Math.min(1,1400/W);
   const c=document.createElement('canvas');c.width=Math.round(W*k);c.height=Math.round(H*k);const x=c.getContext('2d');
   x.fillStyle=getComputedStyle(view).backgroundColor;x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
   const s=pr*k;x.strokeStyle='#b2401f';x.lineWidth=Math.max(2,2*s);x.setLineDash([8*s,6*s]);
   if(t.poly){x.beginPath();t.poly.forEach(([px,py],i)=>i?x.lineTo(px*s,py*s):x.moveTo(px*s,py*s));x.closePath();x.stroke()}
   else{const v=t.point.clone().project(cam),px=(v.x+1)/2*c.width,py=(1-v.y)/2*c.height;x.setLineDash([]);x.beginPath();x.arc(px,py,14*s,0,Math.PI*2);x.stroke()}
   return c}
-async function fbTarget(t){FB.sel=t;FB.imgs=[];FB.pen=false;FB.shot=await snapshot(t);fbOpenCard()}
-function fbOpenCard(){const t=FB.sel,el=$('fbcard'),r=view.getBoundingClientRect();FB.card=true;
-  el.innerHTML=`<header><b></b><button data-fx="close" title="Cancel (Esc)" aria-label="Cancel"><svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.3"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button></header>
+function camInfo(){const t=cam.position.clone().add(cam.getWorldDirection(new V3()).multiplyScalar(cam.position.distanceTo(MC)));return {pos:[cam.position.x,cam.position.y,cam.position.z].map(f1),look:[t.x,t.y,t.z].map(f1)}}
+async function fbTarget(t){FB.sel={kind:t.kind,parts:t.parts.map(c=>c.name),point:[t.point.x,t.point.y,t.point.z].map(f1),poly:t.poly,at:t.at,
+    cam:camInfo(),section:secOn?`${secOn.axis.toUpperCase()} ${f1(secPos(secOn))}`:'',render:RM};
+  FB.imgs=[];FB.pen=false;FB.edit=-1;FB.shot=await snapshot(t);fbOpenCard('')}
+function fbOpenCard(note){const t=FB.sel,el=$('fbcard'),r=view.getBoundingClientRect();FB.card=true;
+  el.innerHTML=`<header><b></b><button data-fx="close" title="Cancel (Esc)" aria-label="Cancel">${X_ICON}</button></header>
   <div class="shot"></div><div class="att" hidden></div>
-  <div class="tools"><button data-fx="pen" title="Draw on the snapshot" aria-label="Draw on the snapshot"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3 13l1-3.5 7-7 2.5 2.5-7 7zM9.5 4l2.5 2.5"/></svg></button><button data-fx="clear" title="Clear drawing" aria-label="Clear drawing"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.7 9h5.6l.7-9"/></svg></button><button data-fx="file" title="Attach an image (or paste / drop one)" aria-label="Attach an image"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="3" width="12" height="10"/><circle cx="6" cy="6.5" r="1.2"/><path d="M2.5 12l4-4 3 3 2-2 2.5 2.5"/></svg></button><span>Paste or drop an annotated image</span></div>
-  <div class="go"><p></p><button data-fx="copy">Copy</button><button class="pri" data-fx="send">Comment</button></div><input type="file" accept="image/*" hidden multiple>`;
-  el.querySelector('header b').textContent=`${partNames(t.parts)} · ${t.kind}`;
-  const shot=el.querySelector('.shot');shot.append(FB.shot);
-  const vw=r.width,cw=300;let x=Math.min(vw-cw-10,Math.max(10,t.at[0]+16));el.style.left=x+'px';
-  el.classList.add('show');const ch=el.offsetHeight;el.style.top=Math.max(10,Math.min(r.height-ch-50,t.at[1]-ch/2))+'px';penWire(FB.shot);fbAvail()}
-async function fbAvail(){const p=$('fbcard').querySelector('.go p');if(!p)return;
-  if(!FB.cm){p.textContent='Comments are not on for this page. Copy puts the note on the clipboard.';$('fbcard').querySelector('[data-fx=send]').disabled=true;return}
-  p.textContent=FB.assets?'Opens the comment box pinned here.':'Opens the comment box (images need the assets capability).'}
+  <div class="tools"><button data-fx="pen" title="Draw on the snapshot" aria-label="Draw on the snapshot"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3 13l1-3.5 7-7 2.5 2.5-7 7zM9.5 4l2.5 2.5"/></svg></button><button data-fx="clear" title="Clear drawing" aria-label="Clear drawing"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.7 9h5.6l.7-9"/></svg></button><button data-fx="file" title="Attach a photo (or paste / drop one)" aria-label="Attach a photo"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="3" width="12" height="10"/><circle cx="6" cy="6.5" r="1.2"/><path d="M2.5 12l4-4 3 3 2-2 2.5 2.5"/></svg></button><span>Paste or drop a photo</span></div>
+  <textarea rows="3" placeholder="What should change here?" aria-label="Note"></textarea>
+  <div class="go"><p></p><button class="pri" data-fx="add">${FB.edit>=0?'Save':'Add to round'}</button></div><input type="file" accept="image/*" hidden multiple>`;
+  el.querySelector('header b').textContent=`${FB.edit>=0?'#'+(FB.edit+1)+' · ':''}${partNames(t.parts)} · ${t.kind}`;
+  el.querySelector('textarea').value=note||'';
+  el.querySelector('.shot').append(FB.shot);for(const u of FB.imgs)showAtt(u);
+  const cw=300;el.style.left=Math.min(r.width-cw-10,Math.max(10,t.at[0]+16))+'px';
+  el.classList.add('show');const ch=el.offsetHeight;el.style.top=Math.max(10,Math.min(r.height-ch-50,t.at[1]-ch/2))+'px';
+  el.querySelector('.go p').textContent=`${FB.round.length} in this round`;penWire(FB.shot);el.querySelector('textarea').focus({preventScroll:true})}
 function fbCloseCard(){FB.card=false;FB.pen=false;$('fbcard').classList.remove('show')}
 function fbCancel(){fbCloseCard();fbShape(null)}
 function penWire(c){const x=c.getContext('2d');let on=false,last=null;
@@ -788,38 +812,74 @@ function penWire(c){const x=c.getContext('2d');let on=false,last=null;
   c.onpointerdown=e=>{if(!FB.pen)return;on=true;last=pt(e);c.setPointerCapture(e.pointerId)};
   c.onpointermove=e=>{if(!on)return;const p=pt(e);x.strokeStyle='#d81e5b';x.lineWidth=Math.max(3,c.width/300);x.lineCap='round';x.setLineDash([]);x.beginPath();x.moveTo(...last);x.lineTo(...p);x.stroke();last=p};
   c.onpointerup=c.onpointercancel=()=>{on=false}}
-function addImg(file){if(!file||!/^image\//.test(file.type))return;FB.imgs.push(file);const a=$('fbcard').querySelector('.att');a.hidden=false;const im=document.createElement('img');im.alt='Attached image';im.src=URL.createObjectURL(file);a.append(im)}
+const toJpeg=(c,q=0.86)=>c.toDataURL('image/jpeg',q);
+async function fileToUrl(file){const im=new Image();im.src=URL.createObjectURL(file);await im.decode();const k=Math.min(1,1400/Math.max(im.width,im.height));
+  const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);return toJpeg(c)}
+function showAtt(u){const a=$('fbcard').querySelector('.att');a.hidden=false;const im=document.createElement('img');im.alt='Attached photo';im.src=u;a.append(im)}
+async function addImg(file){if(!file||!/^image\//.test(file.type))return;const u=await fileToUrl(file);FB.imgs.push(u);showAtt(u)}
 $('fbcard').addEventListener('click',async e=>{const b=e.target.closest('[data-fx]');if(!b)return;const f=b.dataset.fx,el=$('fbcard');
   if(f==='close')fbCancel();
   else if(f==='pen'){FB.pen=!FB.pen;b.classList.toggle('on',FB.pen);FB.shot.classList.toggle('pen',FB.pen)}
-  else if(f==='clear'){FB.shot.replaceWith(FB.shot=await snapshot(FB.sel));penWire(FB.shot);FB.shot.classList.toggle('pen',FB.pen)}
+  else if(f==='clear'){if(FB.edit>=0&&FB.sel.shot0){const im=new Image();im.src=FB.sel.shot0;await im.decode();FB.shot.getContext('2d').drawImage(im,0,0)}else{const n=await snapshot({point:new V3(...FB.sel.point.map(Number)),poly:FB.sel.poly});FB.shot.getContext('2d').drawImage(n,0,0)}}
   else if(f==='file')el.querySelector('input[type=file]').click();
-  else if(f==='copy'){const t=FB.sel;try{await navigator.clipboard.writeText(`Feedback on ${MODEL.name} ${LAST?LAST.v:''}\n${anchorOf(t)}\n${detailOf(t,[])}\n\n(write your note here)`);b.textContent='Copied'}catch(_){b.textContent='No clipboard'}}
-  else if(f==='send')fbSend(b)});
+  else if(f==='add'){const note=el.querySelector('textarea').value.trim();const item={...FB.sel,note,shot:toJpeg(FB.shot),imgs:FB.imgs.slice(),model:MODEL.name,ver:LAST?LAST.v:''};delete item.shot0;
+    if(FB.edit>=0)FB.round[FB.edit]=item;else FB.round.push(item);saveRound();fbBadge();fbCancel();fbList(true);placePins()}});
+$('fbcard').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();$('fbcard').querySelector('[data-fx=add]').click()}});
 $('fbcard').addEventListener('change',e=>{if(e.target.type==='file')for(const f of e.target.files)addImg(f)});
-document.addEventListener('paste',e=>{if(!FB.card)return;for(const it of e.clipboardData.items)if(it.type.startsWith('image/'))addImg(it.getAsFile())});
+document.addEventListener('paste',e=>{if(!FB.card)return;for(const it of e.clipboardData.items)if(it.type.startsWith('image/')){e.preventDefault();addImg(it.getAsFile())}});
 $('fbcard').addEventListener('dragover',e=>e.preventDefault());$('fbcard').addEventListener('drop',e=>{e.preventDefault();for(const f of e.dataTransfer.files)addImg(f)});
-function camLine(){const t=cam.position.clone().add(cam.getWorldDirection(new V3()).multiplyScalar(cam.position.distanceTo(MC)));return `cam ${f1(cam.position.x)},${f1(cam.position.y)},${f1(cam.position.z)} → ${f1(t.x)},${f1(t.y)},${f1(t.z)}`}
-function detailOf(t,urls){const sec=secOn?` · section ${secOn.axis.toUpperCase()} ${f1(secPos(secOn))}`:'';
-  return `${MODEL.name} ${LAST?LAST.v:''} · CADDY ${VERSION} · ${t.kind}: ${t.parts.map(c=>c.name).join(', ')} · ${camLine()}${sec} · render ${RM}${urls.length?' · images '+urls.join(' '):' · no image'}`.slice(0,500)}
-async function fbSend(btn){const t=FB.sel;if(!FB.ca){return}btn.disabled=true;btn.textContent='Saving';const urls=[];
-  try{if(FB.assets){const blob=await new Promise(r=>FB.shot.toBlob(r,'image/jpeg',0.9));urls.push((await FB.assets.upload(blob)).url);for(const f of FB.imgs)urls.push((await FB.assets.upload(f)).url)}}catch(err){console.warn('upload failed',err)}
-  const a=anchorOf(t),at=pinPt(t.point);FB.composing=t.point.clone();
-  try{const r=await FB.ca.compose(a,at||{x:innerWidth/2,y:innerHeight/2},{label:`${partNames(t.parts)} · ${t.kind}`.slice(0,120),detail:detailOf(t,urls),area:!!t.poly});
-    if(r&&r.opened){fbCloseCard()}else{btn.disabled=false;btn.textContent='Comment';$('fbcard').querySelector('.go p').textContent='The comment box did not open. Click the page and try again.'}}
-  catch(err){btn.disabled=false;btn.textContent='Comment';$('fbcard').querySelector('.go p').textContent='Could not open comments: '+(err&&err.code||'error')}}
-function pinPt(p){const v=p.clone().project(cam);if(v.z>1||v.z<-1||Math.abs(v.x)>1.02||Math.abs(v.y)>1.02)return null;const r=cv.getBoundingClientRect();return {x:r.left+(v.x+1)/2*r.width+scrollX,y:r.top+(1-v.y)/2*r.height+scrollY}}
-function placePins(){if(!FB.ca)return;const m={};for(const th of FB.pins){const g=ANCH.exec(th.anchor);if(g)m[th.id]=pinPt(new V3(+g[1],+g[2],+g[3]))}
-  if(FB.composing)m.composer=pinPt(FB.composing);FB.ca.placed(m)}
-addEventListener('scroll',()=>{if(FB.pins.length)placePins()},{passive:true});
-(async()=>{try{const cl=window.claude;if(!cl||!cl.use)return;FB.assets=await cl.use('assets').catch(()=>null);
-  const cm=await cl.use('comments');if(!cm)return;FB.cm=cm;if(!cm.customAnchors)return;
-  FB.ca=await cm.customAnchors({
-    mode:on=>{if(on){if(!FB.tool)fbSetTool('part')}else{FB.pins=[];fbSetTool(null)}},
-    threads:list=>{FB.pins=list.filter(t=>ANCH.test(t.anchor));placePins()},
-    reveal:id=>{const th=FB.pins.find(t=>t.id===id);if(!th)return;const g=ANCH.exec(th.anchor);goView(cam.getWorldDirection(new V3()).negate(),null,new V3(+g[1],+g[2],+g[3]))},
-    composing:open=>{if(!open){FB.composing=null;fbShape(null);placePins()}}});
-  placePins()}catch(err){console.warn('comments unavailable',err)}})();
+/* round list */
+function fbList(on){FB.listOpen=on;const el=$('fblist');el.classList.toggle('show',on);if(!on)return;
+  const R=FB.round;
+  el.innerHTML=`<header><b>Round · ${R.length} note${R.length===1?'':'s'}</b><button data-fl="close" title="Close" aria-label="Close">${X_ICON}</button></header>
+  <ol>${R.map((it,i)=>`<li><button data-fl="edit" data-i="${i}" class="it"><i>${i+1}</i><span><b></b><em></em></span></button><button data-fl="del" data-i="${i}" title="Remove" aria-label="Remove note ${i+1}">${X_ICON}</button></li>`).join('')}</ol>
+  ${R.length?'':'<p class="m">Pick a selection tool and add notes. They stay here until you clear them.</p>'}
+  <div class="go"><button data-fl="text" ${R.length?'':'disabled'}>Copy text</button><button data-fl="sheet" class="pri" ${R.length?'':'disabled'}>Copy sheet</button></div>
+  <div class="go sub"><button data-fl="save" ${R.length?'':'disabled'}>Save sheet</button><button data-fl="clear" ${R.length?'':'disabled'}>Clear round</button><p></p></div>`;
+  el.querySelectorAll('li').forEach((li,i)=>{const it=R[i];li.querySelector('b').textContent=`${partNames(it.parts)} · ${it.kind}`;li.querySelector('em').textContent=it.note||'(no note)'})}
+function flMsg(t){const p=$('fblist').querySelector('.sub p');if(p)p.textContent=t}
+$('fblist').addEventListener('click',async e=>{const b=e.target.closest('[data-fl]');if(!b)return;const f=b.dataset.fl,i=+b.dataset.i;
+  if(f==='close')fbList(false);
+  else if(f==='del'){FB.round.splice(i,1);saveRound();fbBadge();fbList(true);placePins()}
+  else if(f==='edit'){const it=FB.round[i];FB.sel={...it,shot0:it.shot};FB.edit=i;FB.imgs=it.imgs.slice();const im=new Image();im.src=it.shot;await im.decode();
+    const c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);FB.shot=c;
+    const p=pinXY(it.point);FB.sel.at=p?[p.x,p.y]:[200,200];fbOpenCard(it.note)}
+  else if(f==='text'){try{await navigator.clipboard.writeText(roundText());flMsg('Text copied. Paste it in the thread.')}catch(_){flMsg('Clipboard blocked here.')}}
+  else if(f==='sheet'){flMsg('Building sheet…');const c=await roundSheet();const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+    try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);flMsg('Sheet copied. Paste it in the thread, then Copy text.')}catch(_){flMsg('Clipboard blocked here. Use Save sheet.')}}
+  else if(f==='save'){const c=await roundSheet();const blob=await new Promise(r=>c.toBlob(r,'image/png'));const name=`${(MODEL.name||'model').replace(/[^\w-]+/g,'-')}-feedback-${LAST?LAST.v:''}.png`;
+    const dl=window.claude&&window.claude.use?await window.claude.use('downloads').catch(()=>null):null;
+    try{if(dl&&dl.save)await dl.save(blob,{filename:name});else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}flMsg('Saved '+name)}catch(_){flMsg('Download blocked here.')}}
+  else if(f==='clear'){if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Sure? Clear';return}FB.round=[];saveRound();fbBadge();fbList(true);placePins()}});
+function roundText(){const R=FB.round,head=`Feedback round on ${MODEL.name||'model'} ${LAST?LAST.v:''} (${R.length} note${R.length===1?'':'s'}, CADDY ${VERSION}). Numbers match the sheet image.`;
+  return [head,...R.map((it,i)=>`${i+1}. ${it.parts.join(', ')} · ${it.kind} @ ${it.point.join(', ')} mm: ${it.note||'(see image)'}\n   camera ${it.cam.pos.join(',')} → ${it.cam.look.join(',')}${it.section?' · section '+it.section:''}${it.imgs.length?` · ${it.imgs.length} photo${it.imgs.length>1?'s':''} on the sheet`:''}`)].join('\n')}
+function wrap(x,t,w){const words=String(t).split(/\s+/),out=[];let l='';for(const wd of words){const tt=l?l+' '+wd:wd;if(x.measureText(tt).width>w&&l){out.push(l);l=wd}else l=tt}if(l)out.push(l);return out}
+async function roundSheet(){const R=FB.round,cols=R.length>1?2:1,W=cols===2?1800:1000,pad=28,cw=(W-pad*(cols+1))/cols,font='"Source Code Pro",ui-monospace,monospace';
+  const load=u=>new Promise(r=>{const im=new Image();im.onload=()=>r(im);im.onerror=()=>r(null);im.src=u});
+  const items=[];for(const it of R){const shot=await load(it.shot),ph=[];for(const u of it.imgs){const p=await load(u);if(p)ph.push(p)}items.push({it,shot,ph})}
+  const m=document.createElement('canvas').getContext('2d');m.font=`22px ${font}`;
+  const hOf=o=>{const sh=o.shot?cw*o.shot.height/o.shot.width:0,ph=o.ph.length?Math.min(220,cw/Math.max(1,o.ph.length)*0.75):0,lines=wrap(m,o.it.note||'(no note)',cw-20).length;return 44+sh+(ph?ph+10:0)+lines*30+24};
+  const rows=[];for(let i=0;i<items.length;i+=cols)rows.push(items.slice(i,i+cols));
+  const rh=rows.map(r=>Math.max(...r.map(hOf))),H=90+rh.reduce((a,b)=>a+b+pad,0)+pad;
+  const c=document.createElement('canvas');c.width=W;c.height=Math.ceil(H);const x=c.getContext('2d');
+  x.fillStyle='#f2efe7';x.fillRect(0,0,W,H);x.fillStyle='#1a1814';x.font=`600 30px ${font}`;x.fillText(`${(MODEL.name||'Model').toUpperCase()} · ${LAST?LAST.v:''} · FEEDBACK`,pad,56);
+  x.font=`20px ${font}`;x.fillStyle='#8a8375';x.fillText(`${R.length} note${R.length===1?'':'s'} · ${new Date().toISOString().slice(0,10)}`,pad,82);
+  let y=90+pad,n=0;
+  rows.forEach((row,ri)=>{row.forEach((o,ci)=>{const x0=pad+ci*(cw+pad);let yy=y;n++;
+    x.strokeStyle='rgba(26,24,20,.45)';x.lineWidth=1;x.strokeRect(x0+.5,yy+.5,cw-1,rh[ri]-1);
+    x.fillStyle='#b2401f';x.fillRect(x0,yy,44,44);x.fillStyle='#fff';x.font=`600 24px ${font}`;x.textAlign='center';x.fillText(String(n),x0+22,yy+31);x.textAlign='left';
+    x.fillStyle='#1a1814';x.font=`500 21px ${font}`;const ttl=`${partNames(o.it.parts)} · ${o.it.kind}`.toUpperCase();x.fillText(wrap(x,ttl,cw-70)[0],x0+56,yy+29);yy+=44;
+    if(o.shot){const sh=cw*o.shot.height/o.shot.width;x.drawImage(o.shot,x0,yy,cw,sh);yy+=sh}
+    if(o.ph.length){const ph=Math.min(220,cw/o.ph.length*0.75);let px=x0+10;yy+=10;for(const p of o.ph){const pw=ph*p.width/p.height;x.drawImage(p,px,yy,Math.min(pw,cw-20),ph);px+=Math.min(pw,cw-20)+10}yy+=ph}
+    x.fillStyle='#1a1814';x.font=`22px ${font}`;yy+=30;for(const l of wrap(x,o.it.note||'(no note)',cw-20)){x.fillText(l,x0+10,yy);yy+=30}});
+    y+=rh[ri]+pad});
+  return c}
+/* numbered pins on the model */
+function pinXY(p){const v=new V3(...p.map(Number)).project(cam);if(v.z>1||v.z<-1||Math.abs(v.x)>1.02||Math.abs(v.y)>1.02)return null;return {x:(v.x+1)/2*view.clientWidth,y:(1-v.y)/2*view.clientHeight}}
+function placePins(){const el=$('pins');if(el.childElementCount!==FB.round.length){el.innerHTML=FB.round.map((_,i)=>`<button data-pin="${i}" title="Note ${i+1}" aria-label="Note ${i+1}">${i+1}</button>`).join('')}
+  FB.round.forEach((it,i)=>{const b=el.children[i],p=pinXY(it.point);b.style.display=p?'':'none';if(p){b.style.left=p.x+'px';b.style.top=p.y+'px'}})}
+$('pins').addEventListener('click',e=>{const b=e.target.closest('[data-pin]');if(!b)return;fbList(true);const li=$('fblist').querySelectorAll('li')[+b.dataset.pin];if(li){li.scrollIntoView({block:'nearest'});li.classList.add('hl');setTimeout(()=>li.classList.remove('hl'),900)}});
+fbBadge();
 
 /* ---------- start ---------- */
 rebuild();renderSecs();select(null);retheme();setRender(RM);

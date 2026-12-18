@@ -1,7 +1,7 @@
 {
-  "name": "hash-caddy",
-  "version": "1.1.0",
-  "description": "Hash Inc. 3D sheet viewer: Fusion-style navigation, view cube, cross sections, render modes and comments for Claude, in one ES module.",
+  "name": "caddy3d",
+  "version": "1.2.0",
+  "description": "CADDY 3D sheet viewer for Noah & Grey and Hash Inc. models: Fusion-style navigation, view cube, cross sections, render modes and feedback rounds, in one ES module.",
   "type": "module",
   "main": "viewer/caddy.js",
   "files": ["viewer/caddy.js"],

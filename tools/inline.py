@@ -1,5 +1,5 @@
 """Make a self-contained model page (viewer inlined) from a CADDY model page.
-Use only as a fallback when a page cannot load hash-caddy from jsdelivr.
+Use only as a fallback when a page cannot load caddy3d from jsdelivr.
   python3 tools/inline.py examples/incense-holder.html out.html"""
 import re,sys,pathlib
 root=pathlib.Path(__file__).resolve().parent.parent

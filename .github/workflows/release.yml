@@ -1,6 +1,6 @@
 name: Release to npm
-# Pushing to the stable branch publishes viewer/caddy.js to npm as hash-caddy,
-# which artifact pages load from cdn.jsdelivr.net/npm/hash-caddy@1/viewer/caddy.js.
+# Pushing to the stable branch publishes viewer/caddy.js to npm as caddy3d,
+# which artifact pages load from cdn.jsdelivr.net/npm/caddy3d@1/viewer/caddy.js.
 on:
   push:
     branches: [stable]
@@ -21,7 +21,7 @@ jobs:
           PKG=$(node -p "require('./package.json').version")
           SRC=$(grep -oP "export const VERSION='\K[^']+" viewer/caddy.js)
           test "$PKG" = "$SRC" || { echo "package.json $PKG != caddy.js $SRC"; exit 1; }
-          if npm view hash-caddy@"$PKG" version >/dev/null 2>&1; then echo "already published $PKG"; echo "SKIP=1" >> $GITHUB_ENV; fi
+          if npm view caddy3d@"$PKG" version >/dev/null 2>&1; then echo "already published $PKG"; echo "SKIP=1" >> $GITHUB_ENV; fi
       - name: Publish
         if: env.SKIP != '1'
         run: npm publish --access public --provenance
