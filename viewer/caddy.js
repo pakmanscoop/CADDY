@@ -9,7 +9,7 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 export {THREE};
-export const VERSION='1.4.4';
+export const VERSION='1.5.0';
 /* Self-update. Pages import caddy3d@1, and browsers may keep that copy for up to 7 days. When loaded from that URL,
    ask the CDN for viewer/version.js (tiny, never browser-cached) and, if a newer 1.x exists, mount with that exact version. */
 const CDN='https://cdn.jsdelivr.net/npm/caddy3d@',ALIAS=import.meta.url.startsWith(CDN+'1/');
@@ -153,7 +153,7 @@ const BODY=`
 .tr .car svg{transition:transform .15s}.tr .car.open svg{transform:rotate(90deg)}
 .tr .nm{flex:1;display:flex;align-items:center;gap:8px;height:32px;padding:0 4px 0 0;text-align:left;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;overflow:hidden}
 .tr .nm em{font-style:normal;color:var(--mute);margin-left:auto}
-.tr .eye{width:32px;height:32px;display:grid;place-items:center;color:var(--mute);flex:none}
+.tr .eye,.tr .iso{width:32px;height:32px;display:grid;place-items:center;color:var(--mute);flex:none}.tr .iso{width:26px;opacity:0}.tr:hover .iso,.tr .iso:focus-visible,.tr .iso.on{opacity:1}.tr .iso.on{color:var(--acc)}.tr .iso:hover{color:var(--acc)}@media(hover:none){.tr .iso{opacity:1}}
 .tr.sub .nm{font-size:11.5px;padding-left:10px}
 .tr.off .nm{opacity:.4}
 .tr.on{background:var(--ink);color:var(--bg)}.tr.on .eye,.tr.on .car,.tr.on em{color:inherit}
@@ -169,11 +169,11 @@ const BODY=`
 .axb button:hover{color:var(--acc)}
 .axb button#rmode{position:relative}.axb button#rmode[data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;right:2px;top:1px;font-size:8px;line-height:1;font-weight:600}
 .axb button#rmode.on{background:var(--ink);color:var(--bg)}
-.fbmenu{left:10px;bottom:44px;width:220px;display:none;font-size:12px}.fbmenu.show{display:block}
+.fbmenu{left:10px;bottom:44px;width:144px;display:none;font-size:12px}.fbmenu.show{display:grid;grid-template-columns:2fr 1fr 1fr}
 .fbmenu.show~.secstrip,.fbmenu.show~.secpop{display:none}
-.fbmenu button{display:flex;align-items:center;gap:10px;width:100%;height:32px;padding:0 10px;text-align:left;text-transform:uppercase;letter-spacing:.06em}
-.fbmenu button+button{border-top:var(--hair)}.fbmenu button em{margin-left:auto;font-style:normal;color:var(--mute)}
-.fbmenu button.on{background:var(--ink);color:var(--bg)}.fbmenu button.on em{color:inherit;opacity:.7}.fbmenu button:not(.on):hover{color:var(--acc)}
+.fbmenu button{display:flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0}
+.fbmenu button+button{border-left:var(--hair)}.fbmenu .rd{grid-column:1/-1;border-left:0!important;border-top:var(--hair);justify-content:flex-start;padding:0 10px;color:var(--mute)}.fbmenu .rd svg{color:var(--ink)}
+.fbmenu button.on,.fbmenu .rd.on svg{background:var(--ink);color:var(--bg)}.fbmenu button:not(.on):hover{color:var(--acc)}
 .axb button#fbb.on{background:var(--acc);color:#fff}
 .axb button#fbb{position:relative}.axb button#fbb[data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;right:1px;top:1px;min-width:11px;height:11px;padding:0 2px;border-radius:6px;background:var(--acc);color:#fff;font-size:8px;line-height:11px;font-weight:600}
 .pins{position:absolute;inset:0;pointer-events:none}.view:not(.fbmode):not(.fbon) .pins{display:none}
@@ -217,8 +217,6 @@ const BODY=`
 .secpop .scan{display:flex;align-items:center;gap:0;border-top:var(--hair);padding-left:10px}
 .secpop .scan span{color:var(--mute);margin-right:auto}
 .secpop .scan button{width:28px;height:28px;border-left:var(--hair);font-weight:600}
-.secpop .ar div{display:flex;align-items:center;gap:8px;padding:4px 10px;border-top:var(--hair);font-variant-numeric:tabular-nums}
-.secpop .ar div b{font-weight:400;margin-left:auto}
 .secstrip{left:10px;bottom:44px;display:none;align-items:center;height:28px;font-size:11px}
 .secstrip.show{display:flex}
 .secpop.show~.secstrip{bottom:auto;display:none}
@@ -237,8 +235,7 @@ const BODY=`
 .cubeui.show .cu{opacity:1;visibility:visible}
 @media(hover:none){.cu{opacity:1;visibility:visible}}
 .cu:hover{color:var(--acc)}.cu:focus-visible{opacity:1;visibility:visible;outline:2px solid var(--acc)}
-.cu.home{left:0;top:0;color:var(--ink)}.cu.rl{right:22px;top:0}.cu.rr{right:0;top:22px}
-.cu.au{left:57px;top:2px}.cu.ad{left:57px;bottom:2px}.cu.al{left:2px;top:57px}.cu.ar{right:2px;top:57px}
+.cu.home{left:20px;top:20px;color:var(--ink)}
 .pivot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:1.5px solid var(--acc);border-radius:50%;pointer-events:none;display:none}
 .load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);text-transform:uppercase;letter-spacing:.1em}
 .ov button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
@@ -250,12 +247,6 @@ const BODY=`
   <div class="ov tree" id="tree"></div>
   <div class="cubeui" id="cubeui">
     <button class="cu home" id="home" title="Home view (H)" aria-label="Home view"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 7.5 8 2.5l6 5M3.8 6.2V13.5h8.4V6.2M6.6 13.5V9.5h2.8v4"/></svg></button>
-    <button class="cu rl" data-step="ccw" title="Roll left 90°" aria-label="Roll view left"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3.2 7A5.2 5.2 0 1 1 4.8 12"/><path d="M1.6 4.2 3.2 7l2.9-1.4"/></svg></button>
-    <button class="cu rr" data-step="cw" title="Roll right 90°" aria-label="Roll view right"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12.8 7A5.2 5.2 0 1 0 11.2 12"/><path d="M14.4 4.2 12.8 7 9.9 5.6"/></svg></button>
-    <button class="cu au" data-step="up" title="Face above" aria-label="Rotate to face above"><svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor"><path d="M5 2 9 8H1z"/></svg></button>
-    <button class="cu ad" data-step="down" title="Face below" aria-label="Rotate to face below"><svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor"><path d="M5 8 1 2h8z"/></svg></button>
-    <button class="cu al" data-step="left" title="Face left" aria-label="Rotate to face on the left"><svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor"><path d="M2 5 8 1v8z"/></svg></button>
-    <button class="cu ar" data-step="right" title="Face right" aria-label="Rotate to face on the right"><svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor"><path d="M8 5 2 9V1z"/></svg></button>
   </div>
   <div class="ov axb" id="axb">
     <button data-ax="x" style="--c:#d81e5b" title="Section X" aria-label="Section X centre">X</button><button data-ax="y" style="--c:#3da35d" title="Section Y" aria-label="Section Y centre">Y</button><button data-ax="z" style="--c:#2660a4" title="Section Z" aria-label="Section Z centre">Z</button><button id="secm" title="All sections" aria-label="All sections" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 4h12M2 8h12M2 12h12"/><circle cx="5" cy="4" r="1.2" fill="currentColor"/><circle cx="10" cy="8" r="1.2" fill="currentColor"/><circle cx="7" cy="12" r="1.2" fill="currentColor"/></svg></button><i></i>
@@ -343,6 +334,7 @@ const probe=document.createElement('i');probe.style.display='none';document.body
 const css=v=>{probe.style.color=`var(${v})`;return new THREE.Color(getComputedStyle(probe).color)};
 const EYE='<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></svg>';
 const EYE_OFF='<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" opacity=".45"/><path d="M2.5 13.5 13.5 2.5"/></svg>';
+const ISO='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M1.5 5V1.5H5M11 1.5h3.5V5M14.5 11v3.5H11M5 14.5H1.5V11"/><rect x="5.5" y="5.5" width="5" height="5" fill="currentColor" stroke="none"/></svg>';
 const CHEV='<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3.5 2 6.5 5 3.5 8"/></svg>';
 
 /* ---------- parameters ---------- */
@@ -564,13 +556,10 @@ function renderSecs(){
   const id=secOn?secOn.id:'off';
   for(const b of $('axb').querySelectorAll('[data-ax]')){const on=id===b.dataset.ax;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
   if(popOpen)renderPop()}
-function secRows(){const rows=[];if(!secOn)return rows;for(const nd of nodes){const cs=nd.comps.filter(c=>c.show);if(!cs.length)continue;let a=0;for(const c of cs)a+=areaOf(c);if(a>1e-3)rows.push([cs[0].capCol,nd.name,a])}return rows}
 function renderPop(){
   const id=secOn?secOn.id:'off',list=SECS.filter(s=>s.id!=='off');
-  const rows=secRows();
   $('secpop').innerHTML=`<h4>Sections</h4><div class="sl">${list.map(s=>`<button data-sec="${s.id}" class="${id===s.id?'on':''}">${esc(s.name)}${s.note?`<em>${esc(s.note)}</em>`:''}</button>`).join('')}</div>
-  <div class="scan"><span>Least material${sel?' · '+esc(sel.name):''}</span><button data-scan="x" title="Scan along X">X</button><button data-scan="y" title="Scan along Y">Y</button><button data-scan="z" title="Scan along Z">Z</button></div>
-  ${secOn?`<h4 style="border-top:var(--hair)">Section area</h4><div class="ar">${rows.length?rows.map(([col,n,a])=>`<div><span class="sw" style="background:${col}"></span>${esc(n)}<b>${fmt(a,1)} mm²</b></div>`).join(''):'<div>Plane misses every part.</div>'}</div>`:''}`}
+  <div class="scan"><span>Least material${sel?' · '+esc(sel.name):''}</span><button data-scan="x" title="Scan along X">X</button><button data-scan="y" title="Scan along Y">Y</button><button data-scan="z" title="Scan along Z">Z</button></div>`}
 function renderSecCtl(){
   const el=$('secstrip');el.classList.toggle('show',!!secOn);if(!secOn){el.innerHTML='';el.dataset.k='';if(popOpen)renderPop();return}
   const span=MB.getSize(new V3())[secOn.axis]/2,at=secPos(secOn);
@@ -599,18 +588,24 @@ function scan(axis){
 }
 
 /* ---------- component tree (top left) ---------- */
+/* isolate: show only these parts; on again (or when they are already alone) shows everything */
+const isoOn=cs=>cs.length<comps.length&&comps.every(c=>c.show===cs.includes(c));
+const isoBtn=(cs,k,v,n)=>{const on=isoOn(cs);return `<button class="iso${on?' on':''}" data-iso${k}="${v}" title="${on?'Show all':'Isolate'}" aria-label="${on?'Show all':'Isolate '+esc(n)}" aria-pressed="${on}">${ISO}</button>`};
+function isolate(cs){const all=isoOn(cs);for(const c of comps)setShow(c,all||cs.includes(c));afterShow()}
 function renderTree(){
   const isOn=k=>sel&&sel.key===k;
   $('tree').innerHTML=nodes.map(nd=>{
     const vis=nd.comps.some(c=>c.show);
-    let h=`<div class="tr${isOn(nd.key)?' on':''}${vis?'':' off'}"><button class="car${nd.open?' open':''}" ${nd.group?`data-tog="${nd.key}" aria-label="Expand ${esc(nd.name)}" aria-expanded="${nd.open}"`:'tabindex="-1" aria-hidden="true"'}>${nd.group?CHEV:''}</button><button class="nm" data-node="${nd.key}"><span class="sw" style="background:${swc(nd.comps[0])}"></span>${esc(nd.name)}${nd.group?`<em>${nd.comps.length}</em>`:''}</button><button class="eye" data-eye="${nd.key}" aria-label="${vis?'Hide':'Show'} ${esc(nd.name)}">${vis?EYE:EYE_OFF}</button></div>`;
-    if(nd.group&&nd.open)h+=nd.comps.map(c=>`<div class="tr sub${isOn('c'+c.i)?' on':''}${c.show?'':' off'}"><span class="car"></span><button class="nm" data-comp="${c.i}"><span class="sw" style="background:${swc(c)}"></span>${esc(c.name)}</button><button class="eye" data-ceye="${c.i}" aria-label="${c.show?'Hide':'Show'} ${esc(c.name)}">${c.show?EYE:EYE_OFF}</button></div>`).join('');
+    let h=`<div class="tr${isOn(nd.key)?' on':''}${vis?'':' off'}"><button class="car${nd.open?' open':''}" ${nd.group?`data-tog="${nd.key}" aria-label="Expand ${esc(nd.name)}" aria-expanded="${nd.open}"`:'tabindex="-1" aria-hidden="true"'}>${nd.group?CHEV:''}</button><button class="nm" data-node="${nd.key}"><span class="sw" style="background:${swc(nd.comps[0])}"></span>${esc(nd.name)}${nd.group?`<em>${nd.comps.length}</em>`:''}</button>${isoBtn(nd.comps,'node',nd.key,nd.name)}<button class="eye" data-eye="${nd.key}" aria-label="${vis?'Hide':'Show'} ${esc(nd.name)}">${vis?EYE:EYE_OFF}</button></div>`;
+    if(nd.group&&nd.open)h+=nd.comps.map(c=>`<div class="tr sub${isOn('c'+c.i)?' on':''}${c.show?'':' off'}"><span class="car"></span><button class="nm" data-comp="${c.i}"><span class="sw" style="background:${swc(c)}"></span>${esc(c.name)}</button>${isoBtn([c],'comp',c.i,c.name)}<button class="eye" data-ceye="${c.i}" aria-label="${c.show?'Hide':'Show'} ${esc(c.name)}">${c.show?EYE:EYE_OFF}</button></div>`).join('');
     return h}).join('')}
 $('tree').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.tog){const nd=nodes.find(n=>n.key===d.tog);nd.open=!nd.open;renderTree()}
   else if(d.node){const nd=nodes.find(n=>n.key===d.node);select(sel&&sel.key===nd.key?null:selOfNode(nd))}
   else if(d.comp){const c=comps[+d.comp];select(sel&&sel.key==='c'+c.i?null:selOfComp(c))}
+  else if(d.isonode){isolate(nodes.find(n=>n.key===d.isonode).comps)}
+  else if(d.isocomp){isolate([comps[+d.isocomp]])}
   else if(d.eye){const nd=nodes.find(n=>n.key===d.eye),v=!nd.comps.some(c=>c.show);for(const c of nd.comps)setShow(c,v);afterShow()}
   else if(d.ceye){const c=comps[+d.ceye];setShow(c,!c.show);afterShow()}
 });
@@ -733,19 +728,6 @@ function goView(dir,dist,target,upIn){
   const piv=target||(sel?selBB().getCenter(new V3()):MC.clone()),d=dist||cam.position.distanceTo(piv);dir=dir.clone().normalize();
   const up=upIn||(Math.abs(dir.y)>0.999?new V3(0,0,dir.y>0?-1:1):Y),m=new THREE.Matrix4().lookAt(dir,new V3(),up),q1=new THREE.Quaternion().setFromRotationMatrix(m);
   tween={q0:cam.quaternion.clone(),q1,p0:cam.position.clone(),piv,d0:cam.position.distanceTo(piv),d,t0:performance.now(),dur:matchMedia('(prefers-reduced-motion:reduce)').matches?1:380};redraw()}
-const snapAx=v=>{const a=[Math.abs(v.x),Math.abs(v.y),Math.abs(v.z)],i=a.indexOf(Math.max(...a)),o=new V3();o.setComponent(i,Math.sign(v.getComponent(i))||1);return o};
-function stepView(k){
-  let dir=snapAx(cam.getWorldDirection(new V3()).negate()),u=new V3(0,1,0).applyQuaternion(cam.quaternion);
-  u.addScaledVector(dir,-u.dot(dir));u=u.lengthSq()<1e-6?(Math.abs(dir.y)>0.5?new V3(0,0,-dir.y):Y.clone()):snapAx(u);
-  const r=u.clone().cross(dir);
-  if(k==='up')[dir,u]=[u.clone(),dir.clone().negate()];
-  else if(k==='down')[dir,u]=[u.clone().negate(),dir.clone()];
-  else if(k==='left')dir=r.clone().negate();
-  else if(k==='right')dir=r.clone();
-  else if(k==='cw')u=r.clone().negate();
-  else if(k==='ccw')u=r.clone();
-  goView(dir,null,null,u)}
-$('cubeui').addEventListener('click',e=>{const b=e.target.closest('[data-step]');if(b)stepView(b.dataset.step)});
 view.addEventListener('pointermove',e=>{const r=view.getBoundingClientRect(),lx=e.clientX-r.left,ly=e.clientY-r.top,t=$('tree').getBoundingClientRect();
   $('cubeui').classList.toggle('show',lx>r.width-CUBE-CM-12&&ly<CM+CUBE+12);$('tree').classList.toggle('near',e.clientX<t.right+40&&e.clientY<t.bottom+40)});
 view.addEventListener('pointerleave',()=>{$('cubeui').classList.remove('show');$('tree').classList.remove('near')});
@@ -861,13 +843,13 @@ async function syncStart(){const C=window.claude;if(!C||!C.use)return;let db=nul
     if(FB.card&&FB.edit>=0)return;
     FB.round=q.docs.map(d=>({...d.data(),id:d.id}));fbBadge();placePins();if(FB.listOpen)fbList(true);if(!was)fbList(FB.listOpen)},()=>{});
   setInterval(stateTick,2000)}
-const FBT=[['part','Part or box','<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 5 8 2l5.5 3v6L8 14l-5.5-3zM2.5 5 8 8l5.5-3M8 8v6"/></svg>'],
-  ['ellipse','Ellipse','<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2 1.6"><ellipse cx="8" cy="8" rx="5.8" ry="4.6"/></svg>'],
-  ['lasso','Lasso','<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 11.5C1.5 10 1.8 4.5 7 3.4s8 1.6 6.8 4.6S7.5 11.6 5.6 11c-1.4-.4-1.9 1.2-.7 2.6"/></svg>']];
+const FBT=[['part','Click a part or drag a box','<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 5 8 2l5.5 3v6L8 14l-5.5-3zM2.5 5 8 8l5.5-3M8 8v6"/></svg>'],
+  ['ellipse','Drag an ellipse','<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2 1.6"><ellipse cx="8" cy="8" rx="5.8" ry="4.6"/></svg>'],
+  ['lasso','Draw a lasso','<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 11.5C1.5 10 1.8 4.5 7 3.4s8 1.6 6.8 4.6S7.5 11.6 5.6 11c-1.4-.4-1.9 1.2-.7 2.6"/></svg>']];
 const X_ICON='<svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.3"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>';
 function fbMenu(on){const m=$('fbmenu');m.classList.toggle('show',on);$('fbb').setAttribute('aria-expanded',on);
-  if(on)m.innerHTML=FBT.map(([k,n,ic],i)=>`<button role="menuitemradio" aria-checked="${FB.tool===k}" data-fbt="${k}" class="${FB.tool===k?'on':''}">${ic}${n}<em>${i?'drag':'click · drag'}</em></button>`).join('')+
-    `<button data-fbt="list" class="${FB.listOpen?'on':''}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><path d="M2.5 4h.5M2.5 8h.5M2.5 12h.5" stroke-width="2"/></svg>Round<em>${FB.round.length} note${FB.round.length===1?'':'s'}</em></button>`}
+  if(on)m.innerHTML=FBT.map(([k,n,ic])=>`<button role="menuitemradio" aria-checked="${FB.tool===k}" data-fbt="${k}" class="${FB.tool===k?'on':''}" title="${n}" aria-label="${n}">${ic}</button>`).join('')+
+    `<button data-fbt="list" class="rd${FB.listOpen?' on':''}" title="Round" aria-label="Round, ${FB.round.length} notes"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><path d="M2.5 4h.5M2.5 8h.5M2.5 12h.5" stroke-width="2"/></svg>${FB.round.length}</button>`}
 function fbBadge(){const b=$('fbb'),n=FB.round.filter(it=>!isDone(it)).length;b.dataset.n=n?String(n):''}
 function fbSetTool(t){FB.tool=t;view.classList.toggle('fbmode',!!t);$('fbb').classList.toggle('on',!!t);fbMenu(false);if(!t)fbShape(null)}
 $('fbb').addEventListener('click',()=>{const open=$('fbmenu').classList.contains('show');if(FB.tool&&!open){fbSetTool(null);return}fbMenu(!open)});

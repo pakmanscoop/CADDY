@@ -22,12 +22,12 @@ This file is the live rule book for every Claude thread that makes or changes a 
 ## Overlays on the 3D window
 
 - Keep overlays small and quiet. No text buttons where an icon will do; every icon has a tooltip.
-- **Top left: component tree** at 50% opacity, full opacity when the mouse is within 40 px of it or it has focus. One row per main component, click to select (click again to clear), eye icon to hide or show. Groups (a set of glass tubes, screws, magnets) show as one row with a count and a chevron. Clicking the group selects all its members and shows combined properties. The chevron expands it to the individual parts, each selectable and hideable. Clicking a part in the viewport opens its group in the tree.
+- **Top left: component tree** at 50% opacity, full opacity when the mouse is within 40 px of it or it has focus. One row per main component, click to select (click again to clear), isolate icon (shows on row hover; shows only that part or group, click again to show all) and eye icon to hide or show. Groups (a set of glass tubes, screws, magnets) show as one row with a count and a chevron. Clicking the group selects all its members and shows combined properties. The chevron expands it to the individual parts, each selectable and hideable. Clicking a part in the viewport opens its group in the tree.
 - **Bottom left: one small toolbar** (26 px tall): section X / Y / Z (each toggles that centre plane, underlined in its axis colour, click again to turn off), a sections icon that opens a small popover (all centre and critical sections with notes, least-material scan X / Y / Z, section area per part), a divider, then icon buttons for fit, edges, grid, selection box and colour mode. Toggles dim when off.
 - **Colour mode toggle** (C key): material colours (default) or component colours, where every part is shown in its assigned section cap colour so you can tell components apart. Tree and selection swatches follow the mode.
 - **Bottom right: details panel button** (P key) shows or hides the right column.
 - **Section strip**: while a section is on, a slim strip sits just above the toolbar with the section name and plane position, offset slider and number, flip side, look at cut, and off. All section controls live here, never in the right column.
-- **Top right: view cube.** Controls appear only while the cursor is over the cube area (always shown on touch screens), Fusion style: home icon top left, roll 90° left and right arrows top right, and four triangles on the sides that rotate to the neighbouring face (from FRONT, the top triangle goes to TOP).
+- **Top right: view cube.** Click a face, edge or corner to turn to it. The only extra control is a home icon just off the cube's top-left corner, shown while the cursor is over the cube area (always on touch screens). No roll or face arrows (user, 2026-12-19).
 
 ## View cube
 
@@ -45,7 +45,7 @@ This file is the live rule book for every Claude thread that makes or changes a 
 - Each cut gets a 1 px ink outline per part (`sectionSegs`), so part boundaries read clearly. Selected and hovered caps tint toward the accent red.
 - **No flicker:** camera near/far are set every frame from the model's bounding sphere (never a fixed tiny near plane), and the clipping plane is nudged by diag × 3.7e-6 so it never lies exactly on a mesh face or lathe seam.
 - **Slider must stay live and smooth:** never set `material.needsUpdate` or rebuild panels on every slider move; only the plane, cap transforms and (once per frame) the outline change.
-- The active section has an offset slider, flip side, look-at-cut (in the strip), and a section area per part in mm² (in the popover, and in the Selection block for the selected part).
+- The active section has an offset slider, flip side, look-at-cut (in the strip), and the selected part's section area in mm² in the Selection block (no per-part area list in the popover, user 2026-12-19).
 - Clicking on a cap selects that part.
 
 ## Right column (details panel)
@@ -78,7 +78,7 @@ This file is the live rule book for every Claude thread that makes or changes a 
 
 ## Feedback saved on the model
 
-- Toolbar speech-bubble or M (always this default): click picks a part, drag draws a rectangle; Ellipse and Lasso are in the menu. Area snapshots show only the dashed outline (no red part highlight). A note card opens with a snapshot (selection marked); the person draws on it, attaches photos, types a note, "Add to round". Numbered pins on the model (shown only while the notes tool or Round list is open); Round list (menu > Round) edits or deletes.
+- Toolbar speech-bubble or M (always this default): click picks a part, drag draws a rectangle. Its menu is icons only, two rows: part-or-box (wide), ellipse, lasso; then Round with its note count. Area snapshots show only the dashed outline (no red part highlight). A note card opens with a snapshot (selection marked); the person draws on it, attaches photos, types a note, "Add to round". Numbered pins on the model (shown only while the notes tool or Round list is open); Round list (menu > Round) edits or deletes.
 - **After publishing a model page, declare `{"db":{},"assets":{},"downloads":{}}`** (on an existing page gaining these: declare first, then publish). Never declare comments. Then every note is saved in the artifact's db as it is added (collection `notes`, one doc per note: parts, kind, point mm, camera, section, note, shot and imgs as `/_blob/<id>`, status, reply, created), and the panel settings in doc `state/view` (ver, params, render, section, hidden parts, camera).
 - **Whenever the person writes in a model's thread**, db_list `notes` on that artifact. For each note with status "open": read its images with read_asset, act on it. Also db_get `state/view`: if params differ from the MODEL and the person wants them kept, bake them into the MODEL. Make all changes as one new version, republish, then db_write each handled note `merge {status:"done", reply:"<one line>"}` (with ifVersion), and reply in the thread by note number. Leave notes you can't act on open and ask about them.
 - Copy / Save (round list) give the same notes as one image by hand (works outside artifacts too).
