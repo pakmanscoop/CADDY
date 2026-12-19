@@ -4,6 +4,7 @@ name: Release to npm
 on:
   push:
     branches: [stable]
+  workflow_dispatch:
 permissions:
   contents: read
   id-token: write
@@ -31,18 +32,22 @@ jobs:
         run: npm publish --access public --provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-      - name: Clear jsDelivr cache
-        if: env.SKIP != '1'
+      - name: Clear jsDelivr cache until it serves this version
+        # jsDelivr can take minutes to see a new npm version; a purge before then re-caches the old one for 12 h.
+        # So purge, check what caddy3d@1 serves, and repeat until it is this version (up to ~15 min).
         run: |
-          sleep 60
-          for f in viewer/caddy.js viewer/version.js docs/model-rules.md examples/incense-holder.html; do
-            curl -fsS "https://purge.jsdelivr.net/npm/caddy3d@1/$f" || true; echo
+          PKG=$(node -p "require('./package.json').version")
+          for try in $(seq 1 30); do
+            for f in viewer/caddy.js viewer/version.js; do
+              curl -fsS -o /dev/null "https://purge.jsdelivr.net/npm/caddy3d@1/$f" || true
+            done
+            sleep 30
+            A=$(curl -fsS "https://cdn.jsdelivr.net/npm/caddy3d@1/viewer/caddy.js" | grep -oP "export const VERSION='\K[^']+" || true)
+            B=$(curl -fsS "https://cdn.jsdelivr.net/npm/caddy3d@1/viewer/version.js" | grep -oP "VERSION='\K[^']+" || true)
+            echo "try $try: caddy.js=$A version.js=$B want $PKG"
+            if [ "$A" = "$PKG" ] && [ "$B" = "$PKG" ]; then
+              for f in docs/model-rules.md examples/incense-holder.html; do curl -fsS -o /dev/null "https://purge.jsdelivr.net/npm/caddy3d@1/$f" || true; done
+              echo "CDN serves $PKG"; exit 0
+            fi
           done
-      - name: Check what the CDN serves
-        if: env.SKIP != '1'
-        run: |
-          sleep 20
-          for f in viewer/caddy.js viewer/version.js; do
-            echo "== $f"; curl -sS -D - -o /tmp/body "https://cdn.jsdelivr.net/npm/caddy3d@1/$f" | grep -iE '^(cache-control|age|x-cache|x-served-by):' || true
-            grep -oE "VERSION='[^']+'" /tmp/body | head -1
-          done
+          echo "::warning::jsDelivr still not serving $PKG"
