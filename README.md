@@ -8,7 +8,7 @@ The CADDY 3D sheet viewer (for Noah & Grey and Hash Inc. models), in one file th
 <script type="importmap">{"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js",
   "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
-  "caddy":"https://cdn.jsdelivr.net/npm/caddy3d@1/viewer/caddy.js"}}</script>
+  "caddy":"https://cdn.jsdelivr.net/npm/caddy3d@1/viewer/caddy.js?r=1"}}</script>
 <script type="module">
 import {mount,lathe,meshB64,THREE} from 'caddy';
 const MODEL={ /* name, material, versions, components, sections */ };
@@ -41,8 +41,8 @@ Claude's artifact pages only allow scripts from known CDN paths: `cdn.jsdelivr.n
 ## Releasing a change
 
 1. Edit `viewer/caddy.js` and test `examples/incense-holder.html` locally.
-2. Bump the version in both `package.json` and `VERSION` in caddy.js (the workflow checks they match).
-3. Commit to `main`, then `git push origin main:stable`. The workflow publishes it.
-4. To skip the cache wait, open `https://purge.jsdelivr.net/npm/caddy3d@1/viewer/caddy.js`.
+2. Bump the version in `package.json`, `VERSION` in caddy.js and `viewer/version.js` (the workflow checks they match).
+3. Commit to `main`, then `git push origin main:stable`. The workflow publishes it, then purges jsDelivr until `caddy3d@1` serves the new version.
+4. Open pages switch on their next load: the viewer imports `caddy3d@1/viewer/version.js` (30 s cache) and mounts the newer exact version if there is one.
 
 If a page can't use the CDN, `python3 tools/inline.py page.html out.html` makes a self-contained copy with the viewer inlined.

@@ -85,7 +85,8 @@ This file is the live rule book for every Claude thread that makes or changes a 
 
 ## Keeping existing models up to date
 
-- Since V15 the template is short: an import map that loads three@0.160.0 and `caddy` = `https://cdn.jsdelivr.net/npm/caddy3d@1/viewer/caddy.js`, then `const MODEL={...}` and `mount(MODEL)`. Never copy viewer code into a page. Pages on `caddy3d@1` pick up every 1.x viewer release by themselves.
+- Since V15 the template is short: an import map that loads three@0.160.0 and `caddy` = `https://cdn.jsdelivr.net/npm/caddy3d@1/viewer/caddy.js?r=1`, then `const MODEL={...}` and `mount(MODEL)`. Never copy viewer code into a page. Pages on `caddy3d@1` pick up every 1.x viewer release by themselves (from 1.4.4 the viewer checks for a newer 1.x on every load, past the browser's 7-day cache).
+- When you republish a page whose `caddy` URL lacks `?r=1`, change it to the template's URL (browsers may still hold a pre-1.4.4 copy of the old URL that cannot self-update). Change nothing else for this.
 - **Whenever you change an existing 3D page**, check its `caddy-viewer` (or older `hash-viewer`) meta. Anything before V15 has the viewer inlined: move it onto the short template (keep its `MODEL` block and helpers, change nothing else), declare `{"db":{},"assets":{},"downloads":{}}` first (read_declaration; drop comments), then republish to the same artifact. Add a version entry "Viewer moved to caddy3d" and say so in one line.
 - Always republish model changes to the model's existing artifact (same slug): its notes and saved settings live there, and a new artifact starts empty.
 - Viewer changes go in github.com/pakmanscoop/CADDY (`viewer/caddy.js`, bump package.json + VERSION, push main and main:stable). The workflow publishes to npm and clears the jsDelivr cache itself, so every page on `caddy3d@1` gets it within minutes. `tools/inline.py` makes a self-contained page only for places that can't load the CDN.
