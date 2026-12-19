@@ -9,7 +9,7 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 export {THREE};
-export const VERSION='1.4.2';
+export const VERSION='1.4.3';
 const V3=THREE.Vector3;
 export function lathe(pts){return new THREE.LatheGeometry(pts.map(([r,y])=>new THREE.Vector2(Math.max(r,0),y)),96)}
 export function meshB64(v,i){const d=(s,T)=>{const b=atob(s),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);return new T(u.buffer)};const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(d(v,Float32Array),3));g.setIndex(new THREE.BufferAttribute(d(i,Uint32Array),1));g.computeVertexNormals();return g}
@@ -716,7 +716,7 @@ cv.addEventListener('wheel',e=>{e.preventDefault();tween=null;const k=e.deltaMod
 let hq=null;function hoverAt(x,y){if(hq)return;hq=requestAnimationFrame(()=>{hq=null;if(inCube(x,y)){cv.style.cursor='pointer';if(hov){hov=null;paint()}return}const h=hitAt(x,y),c=h?h.c:null;cv.style.cursor=c?'pointer':'default';if(c!==hov){hov=c;paint()}})}
 let lastHid=[];
 function vKey(){if(sel&&sel.comps.length){lastHid=sel.comps.slice();for(const c of lastHid)setShow(c,false);afterShow()}else if(lastHid.length){for(const c of lastHid)setShow(c,true);const back=lastHid;lastHid=[];afterShow();select(back.length===1?selOfComp(back[0]):{key:'v',name:'Selection',comps:back,spec:null,shared:false})}}
-document.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.target.closest('input,textarea,select'))return;if(e.key==='m'||e.key==='M'){fbSetTool(FB.tool?null:FB.last);return}if(e.key==='Escape'&&(FB.tool||FB.card)){fbCancel();fbSetTool(null);return}if(e.key==='v'||e.key==='V')vKey();else if(e.key==='f'||e.key==='F')fit();else if(e.key==='h'||e.key==='H')home();else if(e.key==='Escape')select(null);else if(e.key==='c'||e.key==='C')toggle('ccol');else if(e.key==='p'||e.key==='P')setPanel(!panelOn);else if(e.key==='r'||e.key==='R')setRender(RM+(e.shiftKey?-1:1))});
+document.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.target.closest('input,textarea,select'))return;if(e.key==='m'||e.key==='M'){fbSetTool(FB.tool?null:'part');return}if(e.key==='Escape'&&(FB.tool||FB.card)){fbCancel();fbSetTool(null);return}if(e.key==='v'||e.key==='V')vKey();else if(e.key==='f'||e.key==='F')fit();else if(e.key==='h'||e.key==='H')home();else if(e.key==='Escape')select(null);else if(e.key==='c'||e.key==='C')toggle('ccol');else if(e.key==='p'||e.key==='P')setPanel(!panelOn);else if(e.key==='r'||e.key==='R')setRender(RM+(e.shiftKey?-1:1))});
 $('fit').onclick=()=>fit();$('home').onclick=()=>home();
 
 /* ---------- views ---------- */
@@ -817,7 +817,7 @@ grip.addEventListener('keydown',e=>{const cur=$('side').getBoundingClientRect().
    "Copy sheet" puts one image with every snapshot and note on the clipboard; "Copy text" puts the notes
    with parts, 3D points, camera and version as text. Paste both into the thread with your message.
    "Save" downloads the image if the clipboard is blocked. */
-const FB={tool:null,last:'part',drag:null,sel:null,card:false,shot:null,pen:false,imgs:[],edit:-1,round:[],listOpen:false};
+const FB={tool:null,drag:null,sel:null,card:false,shot:null,pen:false,imgs:[],edit:-1,round:[],listOpen:false};
 const RKEY='caddy.round.'+(MODEL.name||'model');
 try{FB.round=JSON.parse(localStorage.getItem(RKEY)||'[]')}catch(_){FB.round=[]}
 const saveRound=()=>{if(SY.live)return;try{localStorage.setItem(RKEY,JSON.stringify(FB.round))}catch(_){/* quota: keep in memory */}};
@@ -861,7 +861,7 @@ function fbMenu(on){const m=$('fbmenu');m.classList.toggle('show',on);$('fbb').s
   if(on)m.innerHTML=FBT.map(([k,n,ic],i)=>`<button role="menuitemradio" aria-checked="${FB.tool===k}" data-fbt="${k}" class="${FB.tool===k?'on':''}">${ic}${n}<em>${i?'drag':'click · drag'}</em></button>`).join('')+
     `<button data-fbt="list" class="${FB.listOpen?'on':''}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><path d="M2.5 4h.5M2.5 8h.5M2.5 12h.5" stroke-width="2"/></svg>Round<em>${FB.round.length} note${FB.round.length===1?'':'s'}</em></button>`}
 function fbBadge(){const b=$('fbb'),n=FB.round.filter(it=>!isDone(it)).length;b.dataset.n=n?String(n):''}
-function fbSetTool(t){FB.tool=t;if(t)FB.last=t;view.classList.toggle('fbmode',!!t);$('fbb').classList.toggle('on',!!t);fbMenu(false);if(!t)fbShape(null)}
+function fbSetTool(t){FB.tool=t;view.classList.toggle('fbmode',!!t);$('fbb').classList.toggle('on',!!t);fbMenu(false);if(!t)fbShape(null)}
 $('fbb').addEventListener('click',()=>{const open=$('fbmenu').classList.contains('show');if(FB.tool&&!open){fbSetTool(null);return}fbMenu(!open)});
 $('fbmenu').addEventListener('click',e=>{const b=e.target.closest('[data-fbt]');if(!b)return;if(b.dataset.fbt==='list'){fbMenu(false);fbList(!FB.listOpen);return}fbSetTool(b.dataset.fbt)});
 for(const id of ['fbmenu','fbcard','fbb','fblist'])$(id).addEventListener('pointerdown',e=>e.stopPropagation());
