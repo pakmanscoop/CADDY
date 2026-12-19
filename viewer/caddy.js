@@ -9,7 +9,12 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 export {THREE};
-export const VERSION='1.4.3';
+export const VERSION='1.4.4';
+/* Self-update. Pages import caddy3d@1, and browsers may keep that copy for up to 7 days. When loaded from that URL,
+   ask the CDN for viewer/version.js (tiny, never browser-cached) and, if a newer 1.x exists, mount with that exact version. */
+const CDN='https://cdn.jsdelivr.net/npm/caddy3d@',ALIAS=import.meta.url.startsWith(CDN+'1/');
+const newer=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i];return false};
+const LATEST=ALIAS?Promise.race([import(CDN+'1/viewer/version.js?t='+Date.now()).then(m=>m.VERSION),new Promise(r=>setTimeout(r,1500,null))]).catch(()=>null):null;
 const V3=THREE.Vector3;
 export function lathe(pts){return new THREE.LatheGeometry(pts.map(([r,y])=>new THREE.Vector2(Math.max(r,0),y)),96)}
 export function meshB64(v,i){const d=(s,T)=>{const b=atob(s),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);return new T(u.buffer)};const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(d(v,Float32Array),3));g.setIndex(new THREE.BufferAttribute(d(i,Uint32Array),1));g.computeVertexNormals();return g}
@@ -323,6 +328,9 @@ details[open]>summary::after{transform:rotate(45deg)}
 
 `;
 export function mount(MODEL){
+  if(!ALIAS)return mountHere(MODEL);
+  return LATEST.then(v=>v&&newer(v,VERSION)?import(CDN+v+'/viewer/caddy.js').then(m=>m.mount(MODEL)):mountHere(MODEL)).catch(()=>mountHere(MODEL))}
+function mountHere(MODEL){
 document.head.insertAdjacentHTML('beforeend',HEAD);
 if(!document.title)document.title=(MODEL.name||'Model')+' · 3D sheet';
 document.body.insertAdjacentHTML('afterbegin',BODY);

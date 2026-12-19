@@ -1,11 +1,12 @@
 {
   "name": "caddy3d",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "CADDY 3D sheet viewer for Noah & Grey and Hash Inc. models: Fusion-style navigation, view cube, cross sections, render modes and feedback rounds, in one ES module.",
   "type": "module",
   "main": "viewer/caddy.js",
   "files": [
     "viewer/caddy.js",
+    "viewer/version.js",
     "docs/model-rules.md",
     "examples/incense-holder.html"
   ],

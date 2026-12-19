@@ -23,6 +23,8 @@ jobs:
           PKG=$(node -p "require('./package.json').version")
           SRC=$(grep -oP "export const VERSION='\K[^']+" viewer/caddy.js)
           test "$PKG" = "$SRC" || { echo "package.json $PKG != caddy.js $SRC"; exit 1; }
+          VJS=$(grep -oP "VERSION='\K[^']+" viewer/version.js)
+          test "$PKG" = "$VJS" || { echo "package.json $PKG != version.js $VJS"; exit 1; }
           if npm view caddy3d@"$PKG" version >/dev/null 2>&1; then echo "already published $PKG"; echo "SKIP=1" >> $GITHUB_ENV; fi
       - name: Publish
         if: env.SKIP != '1'
@@ -33,6 +35,14 @@ jobs:
         if: env.SKIP != '1'
         run: |
           sleep 60
-          for f in viewer/caddy.js docs/model-rules.md examples/incense-holder.html; do
+          for f in viewer/caddy.js viewer/version.js docs/model-rules.md examples/incense-holder.html; do
             curl -fsS "https://purge.jsdelivr.net/npm/caddy3d@1/$f" || true; echo
+          done
+      - name: Check what the CDN serves
+        if: env.SKIP != '1'
+        run: |
+          sleep 20
+          for f in viewer/caddy.js viewer/version.js; do
+            echo "== $f"; curl -sS -D - -o /tmp/body "https://cdn.jsdelivr.net/npm/caddy3d@1/$f" | grep -iE '^(cache-control|age|x-cache|x-served-by):' || true
+            grep -oE "VERSION='[^']+'" /tmp/body | head -1
           done
