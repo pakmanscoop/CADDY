@@ -9,7 +9,7 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 export {THREE};
-export const VERSION='1.4.0';
+export const VERSION='1.4.1';
 const V3=THREE.Vector3;
 export function lathe(pts){return new THREE.LatheGeometry(pts.map(([r,y])=>new THREE.Vector2(Math.max(r,0),y)),96)}
 export function meshB64(v,i){const d=(s,T)=>{const b=atob(s),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);return new T(u.buffer)};const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(d(v,Float32Array),3));g.setIndex(new THREE.BufferAttribute(d(i,Uint32Array),1));g.computeVertexNormals();return g}
@@ -179,12 +179,12 @@ const BODY=`
 .fblist header button{width:28px;height:28px;display:grid;place-items:center}
 .fblist ol{list-style:none;margin:0;padding:0;overflow:auto;flex:1}.fblist li{display:flex;border-bottom:var(--hair)}.fblist li.hl{background:color-mix(in srgb,var(--acc) 14%,transparent)}
 .fblist li .it{flex:1;display:flex;gap:8px;align-items:flex-start;padding:7px 10px;text-align:left}.fblist li .it i{font-style:normal;width:18px;height:18px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-size:10px;flex:none}
-.fblist .go.sub{flex-wrap:wrap}.fblist .go button{white-space:nowrap}.fblist li.done{opacity:.55}.pins button.done{background:var(--bg);color:var(--mute);border-color:var(--mute)}
+.fblist .go button{white-space:nowrap;flex:1;display:flex;align-items:center;justify-content:center;gap:6px}.fblist li.done{opacity:.55}.pins button.done{background:var(--bg);color:var(--mute);border-color:var(--mute)}
 .fblist li .it span{display:flex;flex-direction:column;min-width:0}.fblist li .it b{font-weight:500;text-transform:uppercase;letter-spacing:.04em;font-size:11px}.fblist li .it em{font-style:normal;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fblist li>button:last-child{width:30px;display:grid;place-items:center;color:var(--mute)}.fblist li .it:hover b{color:var(--acc)}
 .fblist .m{padding:10px;margin:0}
 .fblist .go{display:flex;gap:6px;padding:8px 10px;border-top:var(--hair)}.fblist .go button{height:30px;padding:0 10px;border:1px solid var(--ink);text-transform:uppercase;letter-spacing:.08em;font-size:11px}
-.fblist .go button.pri{background:var(--ink);color:var(--bg)}.fblist .go button:disabled{opacity:.35}.fblist .go.sub{border-top:0;padding-top:0;align-items:center}.fblist .go.sub button{border-color:var(--rule)}.fblist .go p{margin:0;color:var(--mute);font-size:11px;flex:1}
+.fblist .go button.pri{background:var(--ink);color:var(--bg)}.fblist .go button:disabled{opacity:.35}.fblist .msg{margin:0;padding:0 10px 8px;color:var(--mute);font-size:11px}.fblist .msg:empty{display:none}
 .view.fbmode canvas{cursor:crosshair!important}
 .fbsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .fbsvg path{fill:color-mix(in srgb,var(--acc) 12%,transparent);stroke:var(--acc);stroke-width:1.5;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
@@ -816,7 +816,7 @@ grip.addEventListener('keydown',e=>{const cur=$('side').getBoundingClientRect().
    Elsewhere they are kept in this browser.
    "Copy sheet" puts one image with every snapshot and note on the clipboard; "Copy text" puts the notes
    with parts, 3D points, camera and version as text. Paste both into the thread with your message.
-   "Save sheet" downloads the image if the clipboard is blocked. */
+   "Save" downloads the image if the clipboard is blocked. */
 const FB={tool:null,last:'part',drag:null,sel:null,card:false,shot:null,pen:false,imgs:[],edit:-1,round:[],listOpen:false};
 const RKEY='caddy.round.'+(MODEL.name||'model');
 try{FB.round=JSON.parse(localStorage.getItem(RKEY)||'[]')}catch(_){FB.round=[]}
@@ -853,13 +853,12 @@ async function syncStart(){const C=window.claude;if(!C||!C.use)return;let db=nul
     if(FB.card&&FB.edit>=0)return;
     FB.round=q.docs.map(d=>({...d.data(),id:d.id}));fbBadge();placePins();if(FB.listOpen)fbList(true);if(!was)fbList(FB.listOpen)},()=>{});
   setInterval(stateTick,2000)}
-const FBT=[['part','Part','<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 5 8 2l5.5 3v6L8 14l-5.5-3zM2.5 5 8 8l5.5-3M8 8v6"/></svg>'],
-  ['rect','Rectangle','<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2 1.6"><rect x="2.5" y="3.5" width="11" height="9"/></svg>'],
+const FBT=[['part','Part or box','<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 5 8 2l5.5 3v6L8 14l-5.5-3zM2.5 5 8 8l5.5-3M8 8v6"/></svg>'],
   ['ellipse','Ellipse','<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2 1.6"><ellipse cx="8" cy="8" rx="5.8" ry="4.6"/></svg>'],
   ['lasso','Lasso','<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 11.5C1.5 10 1.8 4.5 7 3.4s8 1.6 6.8 4.6S7.5 11.6 5.6 11c-1.4-.4-1.9 1.2-.7 2.6"/></svg>']];
 const X_ICON='<svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.3"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>';
 function fbMenu(on){const m=$('fbmenu');m.classList.toggle('show',on);$('fbb').setAttribute('aria-expanded',on);
-  if(on)m.innerHTML=FBT.map(([k,n,ic],i)=>`<button role="menuitemradio" aria-checked="${FB.tool===k}" data-fbt="${k}" class="${FB.tool===k?'on':''}">${ic}${n}<em>${i?'drag':'click'}</em></button>`).join('')+
+  if(on)m.innerHTML=FBT.map(([k,n,ic],i)=>`<button role="menuitemradio" aria-checked="${FB.tool===k}" data-fbt="${k}" class="${FB.tool===k?'on':''}">${ic}${n}<em>${i?'drag':'click · drag'}</em></button>`).join('')+
     `<button data-fbt="list" class="${FB.listOpen?'on':''}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><path d="M2.5 4h.5M2.5 8h.5M2.5 12h.5" stroke-width="2"/></svg>Round<em>${FB.round.length} note${FB.round.length===1?'':'s'}</em></button>`}
 function fbBadge(){const b=$('fbb'),n=FB.round.filter(it=>!isDone(it)).length;b.dataset.n=n?String(n):''}
 function fbSetTool(t){FB.tool=t;if(t)FB.last=t;view.classList.toggle('fbmode',!!t);$('fbb').classList.toggle('on',!!t);fbMenu(false);if(!t)fbShape(null)}
@@ -869,18 +868,18 @@ for(const id of ['fbmenu','fbcard','fbb','fblist'])$(id).addEventListener('point
 document.addEventListener('pointerdown',e=>{if($('fbmenu').classList.contains('show')&&!e.target.closest('#fbmenu,#fbb'))fbMenu(false)});
 const local=e=>{const r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
 function shapePts(d=FB.drag){if(!d)return null;const [x0,y0]=d.a,[x1,y1]=d.b;
-  if(d.tool==='rect')return [[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+  if(d.tool==='rect'||d.tool==='part')return [[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
   if(d.tool==='ellipse'){const cx=(x0+x1)/2,cy=(y0+y1)/2,rx=Math.abs(x1-x0)/2,ry=Math.abs(y1-y0)/2,o=[];for(let k=0;k<48;k++){const t=k/48*Math.PI*2;o.push([cx+rx*Math.cos(t),cy+ry*Math.sin(t)])}return o}
   return d.pts}
 function fbShape(pts){$('fbsvg').innerHTML=pts&&pts.length>2?`<path d="M${pts.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join('L')}Z"/>`:''}
 function fbDown(e){if(!FB.tool||e.button!==0)return false;if(inCube(e.clientX,e.clientY))return false;
   cv.setPointerCapture(e.pointerId);const p=local(e);FB.drag={tool:FB.tool,a:p,b:p,pts:[p],sx:e.clientX,sy:e.clientY};fbCloseCard();return true}
 function fbMove(e){if(!FB.drag)return false;const p=local(e);FB.drag.b=p;if(FB.drag.tool==='lasso'){const l=FB.drag.pts[FB.drag.pts.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])>3)FB.drag.pts.push(p)}
-  if(FB.drag.tool!=='part')fbShape(shapePts());return true}
+  const d=FB.drag;fbShape(Math.hypot(e.clientX-d.sx,e.clientY-d.sy)<6?null:shapePts());return true}
 function inPoly(x,y,P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const [xi,yi]=P[i],[xj,yj]=P[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
 function fbUp(e){if(!FB.drag)return false;const d=FB.drag;FB.drag=null;const r=cv.getBoundingClientRect();
   const moved=Math.hypot(e.clientX-d.sx,e.clientY-d.sy);
-  if(d.tool==='part'||moved<6){const h=hitAt(e.clientX,e.clientY);fbShape(null);if(!h)return true;select(selOfComp(h.c));
+  if(moved<6){const h=hitAt(e.clientX,e.clientY);fbShape(null);if(!h)return true;select(selOfComp(h.c));
     fbTarget({kind:'part',parts:[h.c],point:h.point.clone(),poly:null,at:[e.clientX-r.left,e.clientY-r.top]});return true}
   const P=shapePts(d);if(!P||P.length<3){fbShape(null);return true}
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const [x,y] of P){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}
@@ -896,7 +895,9 @@ async function snapshot(t){const pr=renderer.getPixelRatio(),W=cv.width,H=cv.hei
   const c=document.createElement('canvas');c.width=Math.round(W*k);c.height=Math.round(H*k);const x=c.getContext('2d');
   x.fillStyle=getComputedStyle(view).backgroundColor;x.fillRect(0,0,c.width,c.height);
   /* copy the frame in the same task it was drawn in, before the browser clears the WebGL buffer */
-  box.visible=false;renderNow();x.drawImage(cv,0,0,c.width,c.height);box.visible=!!sel&&TG.box;redraw();
+  /* an area shot shows only the dashed outline: the red part highlight would hide it */
+  const keep=[sel,hov];if(t.poly){sel=hov=null;paint()}
+  box.visible=false;renderNow();x.drawImage(cv,0,0,c.width,c.height);if(t.poly){[sel,hov]=keep;paint()}box.visible=!!sel&&TG.box;redraw();
   const s=pr*k;x.strokeStyle='#b2401f';x.lineWidth=Math.max(2,2*s);x.setLineDash([8*s,6*s]);
   if(t.poly){x.beginPath();t.poly.forEach(([px,py],i)=>i?x.lineTo(px*s,py*s):x.moveTo(px*s,py*s));x.closePath();x.stroke()}
   else{const v=t.point.clone().project(cam),px=(v.x+1)/2*c.width,py=(1-v.y)/2*c.height;x.setLineDash([]);x.beginPath();x.arc(px,py,14*s,0,Math.PI*2);x.stroke()}
@@ -947,10 +948,9 @@ function fbList(on){FB.listOpen=on;const el=$('fblist');el.classList.toggle('sho
   el.innerHTML=`<header><b>Round · ${open} open${done?` · ${done} done`:''}</b><button data-fl="close" title="Close" aria-label="Close">${X_ICON}</button></header>
   <ol>${R.map((it,i)=>`<li class="${isDone(it)?'done':''}"><button data-fl="edit" data-i="${i}" class="it"><i>${isDone(it)?'✓':i+1}</i><span><b></b><em></em></span></button><button data-fl="del" data-i="${i}" title="Remove" aria-label="Remove note ${i+1}">${X_ICON}</button></li>`).join('')}</ol>
   ${R.length?'':'<p class="m">Pick a selection tool and add notes. They stay here until you clear them.</p>'}
-  <div class="go"><button data-fl="save" ${open?'':'disabled'}>Save sheet</button><button data-fl="sheet" class="pri" ${open?'':'disabled'}>Copy sheet</button></div>
-  <div class="go sub">${done?'<button data-fl="cleardone">Clear done</button>':''}<button data-fl="clear" ${R.length?'':'disabled'}>Clear all</button><p></p></div>`;
+  <div class="go"><button data-fl="save" title="Save the sheet as a PNG" ${open?'':'disabled'}><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>Save</button><button data-fl="sheet" class="pri" title="Copy the sheet to paste in the thread" ${open?'':'disabled'}><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="5.5" y="5.5" width="8" height="8"/><path d="M10.5 3V2.5h-8v8H3"/></svg>Copy</button><button data-fl="clear" title="${done?'Clear done notes':'Clear all notes'}" ${R.length?'':'disabled'}><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.7 9h5.6l.7-9"/></svg>Clear</button></div><p class="msg"></p>`;
   el.querySelectorAll('li').forEach((li,i)=>{const it=R[i];li.querySelector('b').textContent=`${partNames(it.parts)} · ${it.kind}`;li.querySelector('em').textContent=isDone(it)&&it.reply?'Claude: '+it.reply:(it.note||'(no note)')})}
-function flMsg(t){const p=$('fblist').querySelector('.sub p');if(p)p.textContent=t}
+function flMsg(t){const p=$('fblist').querySelector('.msg');if(p)p.textContent=t}
 $('fblist').addEventListener('click',async e=>{const b=e.target.closest('[data-fl]');if(!b)return;const f=b.dataset.fl,i=+b.dataset.i;
   if(f==='close')fbList(false);
   else if(f==='del'){const [it]=FB.round.splice(i,1);saveRound();fbBadge();fbList(true);placePins();syncDel(it)}
@@ -958,12 +958,12 @@ $('fblist').addEventListener('click',async e=>{const b=e.target.closest('[data-f
     const c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);FB.shot=c;
     const p=pinXY(it.point);FB.sel.at=p?[p.x,p.y]:[200,200];fbOpenCard(it.note)}
   else if(f==='sheet'){flMsg('Building sheet…');const c=await roundSheet();const blob=await new Promise(r=>c.toBlob(r,'image/png'));
-    try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);flMsg('Sheet copied. Paste it in the thread.')}catch(_){flMsg('Clipboard blocked here. Use Save sheet.')}}
+    try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);flMsg('Sheet copied. Paste it in the thread.')}catch(_){flMsg('Clipboard blocked here. Use Save.')}}
   else if(f==='save'){const c=await roundSheet();const blob=await new Promise(r=>c.toBlob(r,'image/png'));const name=`${(MODEL.name||'model').replace(/[^\w-]+/g,'-')}-feedback-${LAST?LAST.v:''}.png`;
     const dl=window.claude&&window.claude.use?await window.claude.use('downloads').catch(()=>null):null;
     try{if(dl&&dl.save)await dl.save(blob,{filename:name});else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}flMsg('Saved '+name)}catch(_){flMsg('Download blocked here.')}}
-  else if(f==='clear'){if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Sure? Clear all';return}const old=FB.round;FB.round=[];saveRound();fbBadge();fbList(true);placePins();old.forEach(syncDel)}
-  else if(f==='cleardone'){const old=FB.round.filter(isDone);FB.round=FB.round.filter(it=>!isDone(it));saveRound();fbBadge();fbList(true);placePins();old.forEach(syncDel)}});
+  else if(f==='clear'){const done=FB.round.some(isDone);if(!done&&!b.dataset.sure){b.dataset.sure='1';b.lastChild.textContent='Sure?';flMsg('Click again to clear all notes.');return}
+    const old=FB.round.filter(it=>!done||isDone(it));FB.round=FB.round.filter(it=>done&&!isDone(it));saveRound();fbBadge();fbList(true);placePins();old.forEach(syncDel);if(done)flMsg('Done notes cleared.')}});
 const openItems=()=>FB.round.map((it,i)=>({...it,n:i+1})).filter(it=>!isDone(it));
 function wrap(x,t,w){const words=String(t).split(/\s+/),out=[];let l='';for(const wd of words){const tt=l?l+' '+wd:wd;if(x.measureText(tt).width>w&&l){out.push(l);l=wd}else l=tt}if(l)out.push(l);return out}
 async function roundSheet(){const R=openItems(),cols=R.length>1?2:1,W=cols===2?1800:1000,pad=28,cw=(W-pad*(cols+1))/cols,font='"Source Code Pro",ui-monospace,monospace';
