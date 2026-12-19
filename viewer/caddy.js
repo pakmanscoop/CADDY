@@ -9,7 +9,7 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 export {THREE};
-export const VERSION='1.4.1';
+export const VERSION='1.4.2';
 const V3=THREE.Vector3;
 export function lathe(pts){return new THREE.LatheGeometry(pts.map(([r,y])=>new THREE.Vector2(Math.max(r,0),y)),96)}
 export function meshB64(v,i){const d=(s,T)=>{const b=atob(s),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);return new T(u.buffer)};const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(d(v,Float32Array),3));g.setIndex(new THREE.BufferAttribute(d(i,Uint32Array),1));g.computeVertexNormals();return g}
@@ -171,7 +171,7 @@ const BODY=`
 .fbmenu button.on{background:var(--ink);color:var(--bg)}.fbmenu button.on em{color:inherit;opacity:.7}.fbmenu button:not(.on):hover{color:var(--acc)}
 .axb button#fbb.on{background:var(--acc);color:#fff}
 .axb button#fbb{position:relative}.axb button#fbb[data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;right:1px;top:1px;min-width:11px;height:11px;padding:0 2px;border-radius:6px;background:var(--acc);color:#fff;font-size:8px;line-height:11px;font-weight:600}
-.pins{position:absolute;inset:0;pointer-events:none}
+.pins{position:absolute;inset:0;pointer-events:none}.view:not(.fbmode):not(.fbon) .pins{display:none}
 .pins button{position:absolute;pointer-events:auto;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:1.5px solid #fff;background:var(--acc);color:#fff;font:600 10px/1 var(--f);display:grid;place-items:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .fbcard textarea{display:block;width:100%;border:0;border-bottom:var(--hair);background:transparent;padding:8px 10px;font:12px/1.45 var(--f);resize:vertical;outline:none}
 .fblist{right:10px;bottom:44px;width:300px;max-height:calc(100% - 210px);display:none;flex-direction:column;font-size:12px;z-index:5}.fblist.show{display:flex}
@@ -943,7 +943,7 @@ $('fbcard').addEventListener('change',e=>{if(e.target.type==='file')for(const f 
 document.addEventListener('paste',e=>{if(!FB.card)return;for(const it of e.clipboardData.items)if(it.type.startsWith('image/')){e.preventDefault();addImg(it.getAsFile())}});
 $('fbcard').addEventListener('dragover',e=>e.preventDefault());$('fbcard').addEventListener('drop',e=>{e.preventDefault();for(const f of e.dataTransfer.files)addImg(f)});
 /* round list */
-function fbList(on){FB.listOpen=on;const el=$('fblist');el.classList.toggle('show',on);if(!on)return;
+function fbList(on){FB.listOpen=on;view.classList.toggle('fbon',on);const el=$('fblist');el.classList.toggle('show',on);if(!on)return;
   const R=FB.round,open=R.filter(it=>!isDone(it)).length,done=R.length-open;
   el.innerHTML=`<header><b>Round · ${open} open${done?` · ${done} done`:''}</b><button data-fl="close" title="Close" aria-label="Close">${X_ICON}</button></header>
   <ol>${R.map((it,i)=>`<li class="${isDone(it)?'done':''}"><button data-fl="edit" data-i="${i}" class="it"><i>${isDone(it)?'✓':i+1}</i><span><b></b><em></em></span></button><button data-fl="del" data-i="${i}" title="Remove" aria-label="Remove note ${i+1}">${X_ICON}</button></li>`).join('')}</ol>
