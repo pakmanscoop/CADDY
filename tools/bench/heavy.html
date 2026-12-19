@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>bench</title>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+</head><body><script type="module">
+const V=new URLSearchParams(location.search).get('v')||'new';
+const {mount,lathe,meshB64,THREE}=await import('./viewer/caddy-'+V+'.js');
+const b64=a=>{const u=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+const N=+(new URLSearchParams(location.search).get('n')||4),TUB=+(new URLSearchParams(location.search).get('tub')||400);
+const parts=[];for(let i=0;i<N;i++){const g=new THREE.TorusKnotGeometry(26,7,TUB,128,2+i,3).translate(i*70,60,0);parts.push([b64(g.attributes.position.array),b64(new Uint32Array(g.index.array))]);g.dispose()}
+window.TRIS=N*TUB*128*2;
+const MODEL={name:'Bench',ref:'B',material:'x',versions:[{v:'V1',date:'2026-12-18',note:'bench'}],
+ components:[
+  {id:'base',name:'Base',material:'Oak',density:0.75,color:'#c9a676',params:[{key:'d',label:'Diameter',min:60,max:340,step:0.5,value:300,unit:'mm'},{key:'h',label:'Height',min:8,max:40,step:0.5,value:14,unit:'mm'}],
+   build:P=>lathe([[0,0],[P.base.d/2,0],[P.base.d/2,P.base.h],[0,P.base.h]]).translate(105,0,0)},
+  ...parts.map((p,i)=>({id:'k'+i,name:'Knot '+(i+1),material:i%2?'Brass':'Steel',density:8,color:'#9aa3ab',params:[],build:()=>meshB64(p[0],p[1])})),
+  {id:'tubes',name:'Tubes',item:'Tube',count:8,material:'Borosilicate',density:2.2,color:'#c4dbe2',params:[{key:'h',label:'Height',min:20,max:90,step:0.5,value:48,unit:'mm'}],
+   build:(P,k)=>lathe([[0,0],[5,0],[5,P.tubes.h],[4,P.tubes.h],[4,1],[0,1]]).translate(k*30,P.base.h,90)}
+ ],sections:[]};
+const t0=performance.now();mount(MODEL);window.MOUNT=performance.now()-t0;window.READY=1;
+</script></body></html>

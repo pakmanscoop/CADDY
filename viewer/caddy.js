@@ -9,10 +9,111 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 export {THREE};
-export const VERSION='1.3.2';
+export const VERSION='1.4.0';
 const V3=THREE.Vector3;
 export function lathe(pts){return new THREE.LatheGeometry(pts.map(([r,y])=>new THREE.Vector2(Math.max(r,0),y)),96)}
 export function meshB64(v,i){const d=(s,T)=>{const b=atob(s),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);return new T(u.buffer)};const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(d(v,Float32Array),3));g.setIndex(new THREE.BufferAttribute(d(i,Uint32Array),1));g.computeVertexNormals();return g}
+/* ---------- geometry kernel ----------
+   Plain typed-array maths, no per-triangle objects. Everything that walks triangles lives here:
+   mass properties, feature edges, and a small bounding-volume tree used for picking and for cutting sections,
+   so a pick or a cut only touches the triangles near the ray or the plane. */
+const tris=g=>{const p=g.attributes.position.array,ix=g.index?g.index.array:null;return {p,ix,n:Math.floor((ix?ix.length:p.length/3)/3)}};
+function measure(g,density){
+  const {p,ix,n}=tris(g);let V=0,A=0,mx=0,my=0,mz=0;
+  for(let t=0;t<n;t++){
+    const a=(ix?ix[3*t]:3*t)*3,b=(ix?ix[3*t+1]:3*t+1)*3,c=(ix?ix[3*t+2]:3*t+2)*3,
+      ax=p[a],ay=p[a+1],az=p[a+2],bx=p[b],by=p[b+1],bz=p[b+2],cx=p[c],cy=p[c+1],cz=p[c+2],
+      v=(ax*(by*cz-bz*cy)+ay*(bz*cx-bx*cz)+az*(bx*cy-by*cx))/6,
+      ux=bx-ax,uy=by-ay,uz=bz-az,wx=cx-ax,wy=cy-ay,wz=cz-az,nx=uy*wz-uz*wy,ny=uz*wx-ux*wz,nz=ux*wy-uy*wx;
+    V+=v;mx+=v*(ax+bx+cx)/4;my+=v*(ay+by+cy)/4;mz+=v*(az+bz+cz)/4;A+=Math.sqrt(nx*nx+ny*ny+nz*nz)/2}
+  const com=new V3(mx,my,mz).divideScalar(V||1);g.computeBoundingBox();const bb=g.boundingBox.clone(),size=bb.getSize(new V3());V=Math.abs(V);
+  return {vol:V,area:A,com,bb,size,mass:density?V/1000*density:null}
+}
+/* Feature edges: an edge is drawn where two faces meet at more than `deg`, or where a face has no neighbour.
+   Same result as THREE.EdgesGeometry, about ten times faster (integer hashing instead of string keys). */
+function edgesOf(g,deg=28){
+  const {p,ix,n}=tris(g),nv=p.length/3,id=new Uint32Array(nv),cosT=Math.cos(deg*Math.PI/180),q=v=>Math.round(v*1e4);
+  const size=1<<Math.ceil(Math.log2(nv*2+2)),tab=new Int32Array(size).fill(-1);
+  for(let v=0;v<nv;v++){const x=q(p[3*v]),y=q(p[3*v+1]),z=q(p[3*v+2]);let h=(Math.imul(x,73856093)^Math.imul(y,19349663)^Math.imul(z,83492791))&(size-1);
+    for(;;){const o=tab[h];if(o<0){tab[h]=v;id[v]=v;break}if(q(p[3*o])===x&&q(p[3*o+1])===y&&q(p[3*o+2])===z){id[v]=o;break}h=(h+1)&(size-1)}}
+  const nr=new Float32Array(3*n),open=new Map(),out=[],I=[0,0,0];
+  const emit=(a,b)=>out.push(p[3*a],p[3*a+1],p[3*a+2],p[3*b],p[3*b+1],p[3*b+2]);
+  for(let t=0;t<n;t++){
+    for(let j=0;j<3;j++)I[j]=id[ix?ix[3*t+j]:3*t+j];
+    if(I[0]===I[1]||I[1]===I[2]||I[2]===I[0])continue;
+    const a=3*I[0],b=3*I[1],c=3*I[2],ux=p[b]-p[a],uy=p[b+1]-p[a+1],uz=p[b+2]-p[a+2],wx=p[c]-p[a],wy=p[c+1]-p[a+1],wz=p[c+2]-p[a+2];
+    let nx=uy*wz-uz*wy,ny=uz*wx-ux*wz,nz=ux*wy-uy*wx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;nr[3*t]=nx;nr[3*t+1]=ny;nr[3*t+2]=nz;
+    for(let j=0;j<3;j++){const u=I[j],w=I[(j+1)%3],lo=u<w?u:w,hi=u<w?w:u,k=lo*nv+hi,o=open.get(k);
+      if(o===undefined)open.set(k,t);
+      else if(o>=0){if(nx*nr[3*o]+ny*nr[3*o+1]+nz*nr[3*o+2]<=cosT)emit(lo,hi);open.set(k,-1)}}}
+  for(const [k,o] of open)if(o>=0){const hi=k%nv;emit((k-hi)/nv,hi)}
+  return new Float32Array(out)
+}
+/* Bounding-volume tree over a geometry's triangles. Node i keeps its box in B[6i..6i+5]; a leaf keeps
+   (first, count) into `ord`, an inner node keeps (right child, -1); its left child is always i+1. */
+function treeOf(g){
+  const {p,ix,n}=tris(g),ord=new Uint32Array(n),cen=new Float32Array(3*n),tb=new Float32Array(6*n),B=[],L=[];
+  for(let t=0;t<n;t++){ord[t]=t;
+    for(let k=0;k<3;k++){const a=p[(ix?ix[3*t]:3*t)*3+k],b=p[(ix?ix[3*t+1]:3*t+1)*3+k],c=p[(ix?ix[3*t+2]:3*t+2)*3+k],lo=Math.min(a,b,c),hi=Math.max(a,b,c);tb[6*t+k]=lo;tb[6*t+3+k]=hi;cen[3*t+k]=(lo+hi)/2}}
+  const lo=[0,0,0],hi=[0,0,0],cl=[0,0,0],ch=[0,0,0];
+  (function split(s,e){
+    const i=L.length/2;lo.fill(Infinity);hi.fill(-Infinity);cl.fill(Infinity);ch.fill(-Infinity);
+    for(let j=s;j<e;j++){const t=ord[j];for(let k=0;k<3;k++){if(tb[6*t+k]<lo[k])lo[k]=tb[6*t+k];if(tb[6*t+3+k]>hi[k])hi[k]=tb[6*t+3+k];const c=cen[3*t+k];if(c<cl[k])cl[k]=c;if(c>ch[k])ch[k]=c}}
+    B.push(lo[0],lo[1],lo[2],hi[0],hi[1],hi[2]);L.push(s,e-s);
+    if(e-s<=8)return;
+    const ex=ch[0]-cl[0],ey=ch[1]-cl[1],ez=ch[2]-cl[2],ax=ex>=ey&&ex>=ez?0:ey>=ez?1:2,mid=(cl[ax]+ch[ax])/2;
+    let a=s,b=e-1;while(a<=b){if(cen[3*ord[a]+ax]<mid)a++;else{const t=ord[a];ord[a]=ord[b];ord[b]=t;b--}}
+    if(a===s||a===e)a=(s+e)>>1;
+    split(s,a);L[2*i]=L.length/2;L[2*i+1]=-1;split(a,e)
+  })(0,n);
+  return {p,ix,ord,B:new Float32Array(B),L:new Int32Array(L)}
+}
+/* Nearest triangle a ray meets, both faces counted. `clip`, when given, is the section plane: points on its
+   cut-away side are ignored. Returns {t,back} (back: the ray left the solid through this face) or null. */
+function rayHit(T,o,d,tMax,clip){
+  const {p,ix,ord,B,L}=T,ox=o.x,oy=o.y,oz=o.z,dx=d.x,dy=d.y,dz=d.z,ix_=1/dx,iy_=1/dy,iz_=1/dz,st=[0];let best=tMax,back=false,found=false;
+  while(st.length){const i=st.pop(),b=6*i;
+    let t0=(B[b]-ox)*ix_,t1=(B[b+3]-ox)*ix_,lo=Math.min(t0,t1),hi=Math.max(t0,t1);
+    t0=(B[b+1]-oy)*iy_;t1=(B[b+4]-oy)*iy_;lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));
+    t0=(B[b+2]-oz)*iz_;t1=(B[b+5]-oz)*iz_;lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));
+    if(!(hi>=Math.max(lo,0))||lo>best)continue;
+    const cnt=L[2*i+1];if(cnt<0){st.push(L[2*i],i+1);continue}
+    for(let j=L[2*i],e=j+cnt;j<e;j++){const t=ord[j],a=(ix?ix[3*t]:3*t)*3,b2=(ix?ix[3*t+1]:3*t+1)*3,c=(ix?ix[3*t+2]:3*t+2)*3,
+        ax=p[a],ay=p[a+1],az=p[a+2],e1x=p[b2]-ax,e1y=p[b2+1]-ay,e1z=p[b2+2]-az,e2x=p[c]-ax,e2y=p[c+1]-ay,e2z=p[c+2]-az,
+        px=dy*e2z-dz*e2y,py=dz*e2x-dx*e2z,pz=dx*e2y-dy*e2x,det=e1x*px+e1y*py+e1z*pz;
+      if(det>-1e-12&&det<1e-12)continue;
+      const inv=1/det,sx=ox-ax,sy=oy-ay,sz=oz-az,u=(sx*px+sy*py+sz*pz)*inv;if(u<0||u>1)continue;
+      const qx=sy*e1z-sz*e1y,qy=sz*e1x-sx*e1z,qz=sx*e1y-sy*e1x,v=(dx*qx+dy*qy+dz*qz)*inv;if(v<0||u+v>1)continue;
+      const tt=(e2x*qx+e2y*qy+e2z*qz)*inv;if(tt<=0||tt>=best)continue;
+      if(clip&&clip.normal.x*(ox+dx*tt)+clip.normal.y*(oy+dy*tt)+clip.normal.z*(oz+dz*tt)+clip.constant<-1e-6)continue;
+      best=tt;back=det<0;found=true}}
+  return found?{t:best,back}:null
+}
+/* Where a plane cuts the solid: the cut outline as line segments (moved by `shift`, skipped when shift is null)
+   and the cut area. Only boxes the plane passes through are opened. */
+function planeCut(T,pl,shift){
+  const {p,ix,ord,B,L}=T,nx=pl.normal.x,ny=pl.normal.y,nz=pl.normal.z,c0=pl.constant,st=[0],I=[0,0,0],D=[0,0,0],Q=[0,0,0,0,0,0];
+  let out=shift?new Float32Array(1024):null,m=0,S=0;const sx=shift?shift.x:0,sy=shift?shift.y:0,sz=shift?shift.z:0,ox=-nx*c0,oy=-ny*c0,oz=-nz*c0;
+  while(st.length){const i=st.pop(),b=6*i,
+      r=(B[b+3]-B[b])/2*Math.abs(nx)+(B[b+4]-B[b+1])/2*Math.abs(ny)+(B[b+5]-B[b+2])/2*Math.abs(nz),
+      dc=nx*(B[b]+B[b+3])/2+ny*(B[b+1]+B[b+4])/2+nz*(B[b+2]+B[b+5])/2+c0;
+    if(Math.abs(dc)>r+1e-6)continue;
+    const cnt=L[2*i+1];if(cnt<0){st.push(L[2*i],i+1);continue}
+    for(let j=L[2*i],e=j+cnt;j<e;j++){const t=ord[j];let pos=0;
+      for(let k=0;k<3;k++){const v=(ix?ix[3*t+k]:3*t+k)*3;I[k]=v;D[k]=nx*p[v]+ny*p[v+1]+nz*p[v+2]+c0+1e-7;if(D[k]>0)pos++}
+      if(pos===0||pos===3)continue;
+      let w=0;for(let k=0;k<3&&w<2;k++){const a=k,b2=(k+1)%3;if((D[a]>0)!==(D[b2]>0)){const f=D[a]/(D[a]-D[b2]),A=I[a],C=I[b2];Q[3*w]=p[A]+(p[C]-p[A])*f;Q[3*w+1]=p[A+1]+(p[C+1]-p[A+1])*f;Q[3*w+2]=p[A+2]+(p[C+2]-p[A+2])*f;w++}}
+      if(w<2)continue;
+      /* area: signed fan around a point on the plane; each segment is oriented by its triangle's normal */
+      const A=I[0],e1x=p[I[1]]-p[A],e1y=p[I[1]+1]-p[A+1],e1z=p[I[1]+2]-p[A+2],e2x=p[I[2]]-p[A],e2y=p[I[2]+1]-p[A+1],e2z=p[I[2]+2]-p[A+2],
+        tx=e1y*e2z-e1z*e2y,ty=e1z*e2x-e1x*e2z,tz=e1x*e2y-e1y*e2x,gx=ny*tz-nz*ty,gy=nz*tx-nx*tz,gz=nx*ty-ny*tx,
+        ax=Q[0]-ox,ay=Q[1]-oy,az=Q[2]-oz,bx=Q[3]-ox,by=Q[4]-oy,bz=Q[5]-oz,
+        s=((ay*bz-az*by)*nx+(az*bx-ax*bz)*ny+(ax*by-ay*bx)*nz)/2;
+      S+=((Q[3]-Q[0])*gx+(Q[4]-Q[1])*gy+(Q[5]-Q[2])*gz<0)?-s:s;
+      if(out){if(m+6>out.length){const o=new Float32Array(out.length*2);o.set(out);out=o}
+        out[m++]=Q[0]+sx;out[m++]=Q[1]+sy;out[m++]=Q[2]+sz;out[m++]=Q[3]+sx;out[m++]=Q[4]+sy;out[m++]=Q[5]+sz}}}
+  return {seg:out?out.slice(0,m):null,area:Math.abs(S)}
+}
 const HEAD=`<link rel="icon" href="data:,"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet"><style>
 /* CADDY 3D SHEET. Style tokens live here and nowhere else. */
 :root{color-scheme:light dark;--bg:light-dark(#f2efe7,#100e0a);--view:light-dark(#e9e5da,#17140f);--ink:light-dark(#1a1814,#f2efe7);--mute:light-dark(#8a8375,#9a9384);--rule:light-dark(rgba(26,24,20,.45),rgba(242,239,231,.3));--gridc:light-dark(#d3cdbf,#2c2820);--hair:.5px solid var(--rule);--acc:#b2401f;--f:"Source Code Pro",ui-monospace,"SF Mono",Menlo,monospace}
@@ -78,7 +179,7 @@ const BODY=`
 .fblist header button{width:28px;height:28px;display:grid;place-items:center}
 .fblist ol{list-style:none;margin:0;padding:0;overflow:auto;flex:1}.fblist li{display:flex;border-bottom:var(--hair)}.fblist li.hl{background:color-mix(in srgb,var(--acc) 14%,transparent)}
 .fblist li .it{flex:1;display:flex;gap:8px;align-items:flex-start;padding:7px 10px;text-align:left}.fblist li .it i{font-style:normal;width:18px;height:18px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-size:10px;flex:none}
-.fblist .go.sub{flex-wrap:wrap}.fblist .go button{white-space:nowrap}.fblist li.done{opacity:.55}.fblist .sy{margin:0;padding:8px 14px;font-size:10px;color:var(--mute);border-top:var(--hair)}.pins button.done{background:var(--bg);color:var(--mute);border-color:var(--mute)}
+.fblist .go.sub{flex-wrap:wrap}.fblist .go button{white-space:nowrap}.fblist li.done{opacity:.55}.pins button.done{background:var(--bg);color:var(--mute);border-color:var(--mute)}
 .fblist li .it span{display:flex;flex-direction:column;min-width:0}.fblist li .it b{font-weight:500;text-transform:uppercase;letter-spacing:.04em;font-size:11px}.fblist li .it em{font-style:normal;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fblist li>button:last-child{width:30px;display:grid;place-items:center;color:var(--mute)}.fblist li .it:hover b{color:var(--acc)}
 .fblist .m{padding:10px;margin:0}
@@ -194,9 +295,9 @@ dl.p dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .num input{width:100%;border:0;background:transparent;padding:0 0 0 7px;font-size:15px;text-align:right;font-variant-numeric:tabular-nums}
 .num i{font-style:normal;color:var(--mute);font-size:11px;padding:0 7px 0 4px}
 .num:focus-within{border-color:var(--ink)}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
-.btn{min-height:34px;padding:0 12px;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;background:none;border:1px solid var(--ink);cursor:pointer}
-.btn:hover,.btn.on{background:var(--ink);color:var(--bg)}
+
+
+
 details>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px}
 details>summary::-webkit-details-marker{display:none}
 details>summary::after{content:'';flex:none;width:6px;height:6px;border-right:1.2px solid var(--mute);border-bottom:1.2px solid var(--mute);transform:rotate(-45deg);margin:0 3px 0 auto;transition:transform .15s}
@@ -252,10 +353,12 @@ const sun=new THREE.DirectionalLight(0xffffff,0);scene.add(sun,sun.target);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
 sun.shadow.mapSize.set(2048,2048);
 const cut=new THREE.Plane(new V3(0,-1,0),0),CUT=[cut],NONE=[];
-let secOn=null,secOff=0,secFlip=false,sel=null,hov=null,dirty=true,diag=100,propsOpen=false;
+let secOn=null,secOff=0,secFlip=false,sel=null,hov=null,diag=100,propsOpen=false;
+/* Nothing is drawn until something changes: redraw() asks for one frame. */
+let raf=0;const redraw=()=>{if(!raf)raf=requestAnimationFrame(frame)};
 const TG={edges:true,grid:true,box:true,ccol:false};
 const swc=c=>TG.ccol?c.capCol:c.spec.color;
-const MB=new THREE.Box3(),MC=new V3();
+const MB=new THREE.Box3(),MC=new V3(),AX={x:new V3(1,0,0),y:new V3(0,1,0),z:new V3(0,0,1)};
 
 /* ---------- components with stencil-capped sections ---------- */
 /* Section caps: flat fill + thin hatch drawn in screen pixels, so line spacing and weight stay the same at any zoom
@@ -292,7 +395,7 @@ MODEL.components.forEach((spec,si)=>{const n=spec.count||1;for(let k=0;k<n;k++){
   back.renderOrder=i*3+1;front.renderOrder=i*3+2;cap.renderOrder=i*3+3;
   for(const o of [back,front,cap])o.visible=false;
   grp.add(mesh,edges,back,front,cap,outl);scene.add(grp);
-  comps.push({spec,k,i,name:spec.count>1?`${spec.item||spec.name} ${k+1}`:spec.name,grp,mesh,edges,back,front,cap,outl,capCol,geo:g0,props:null,show:true});
+  comps.push({spec,k,i,name:spec.count>1?`${spec.item||spec.name} ${k+1}`:spec.name,grp,mesh,edges,back,front,cap,outl,capCol,geo:g0,props:null,show:true,tree:null,deps:null,cutN:-1,secA:0});
 }});
 /* tree nodes: single parts, and groups (count specs or shared group name) */
 const nodes=[];
@@ -357,7 +460,7 @@ function bakeContact(){csDirty=false;if(RM<1)return;
   scene.overrideMaterial=csDepth;renderer.setClearColor(0x000000,0);renderer.toneMapping=THREE.NoToneMapping;
   renderer.setRenderTarget(csRT);renderer.clear();renderer.render(scene,csCam);scene.overrideMaterial=null;
   blurPass(csRT,csRTb,hBlur,5);blurPass(csRTb,csRT,vBlur,5);blurPass(csRT,csRTb,hBlur,2.2);blurPass(csRTb,csRT,vBlur,2.2);
-  renderer.setRenderTarget(null);renderer.setClearColor(cc,ca);renderer.toneMapping=tm;dirty=true}
+  renderer.setRenderTarget(null);renderer.setClearColor(cc,ca);renderer.toneMapping=tm}
 function fitSun(){const R=diag*0.75;sun.position.copy(MC).add(new V3(0.35,1.7,0.55).normalize().multiplyScalar(diag*1.6));sun.target.position.copy(MC);
   Object.assign(sun.shadow.camera,{left:-R,right:R,top:R,bottom:-R,near:diag*0.2,far:diag*3.2});sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias=-0.0004;sun.shadow.normalBias=diag*0.0012;sun.shadow.radius=4;
@@ -368,68 +471,39 @@ function setRender(m){RM=(m+4)%4;try{localStorage.setItem('caddy.rm',RM)}catch(_
   scene.environment=real?envTex:null;renderer.toneMapping=real?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;renderer.toneMappingExposure=real?0.88:1;
   hemi.intensity=real?0.25:1.5;head.intensity=real?0.7:1.9;key.intensity=real?0.3:0.7;sun.intensity=real?1.5:0;
   sun.castShadow=RM===3;shPlane.visible=RM===3;csGrp.visible=RM>0;TU.on.value=RM>=2?1:0;
-  for(const c of comps){const m=c.mesh.material,pr=m.userData.pre,g=c.spec.grain||(/x|z/.test(c.spec.grain||'')?c.spec.grain:'y');
-    m.userData.tu.kind.value=pr.kind||0;m.userData.tu.ax.value.copy(AXV[g]||AXV.y);
+  for(const c of comps){const m=c.mesh.material,pr=m.userData.pre;
+    m.userData.tu.kind.value=pr.kind||0;m.userData.tu.ax.value.copy(AX[c.spec.grain]||AX.y);
     m.metalness=real?pr.metalness:0.05;m.roughness=real?pr.roughness:0.62;m.clearcoat=real?pr.clearcoat||0:0;m.clearcoatRoughness=0.25;
     m.transparent=real&&!!pr.glass;m.opacity=real&&pr.glass?0.45:1;m.depthWrite=!(real&&pr.glass);m.envMapIntensity=pr.metalness>0.5?1:0.6;
     c.mesh.castShadow=c.mesh.receiveShadow=RM===3;m.needsUpdate=true}
   const b=$('rmode');b.dataset.n=RM?String(RM):'';b.classList.toggle('on',RM>0);b.title=`Render: ${names[RM]} (R)`;b.setAttribute('aria-label','Render mode: '+names[RM]);
-  csDirty=true;shDirty=true;dirty=true}
-const AXV={x:new V3(1,0,0),y:new V3(0,1,0),z:new V3(0,0,1)};
+  csDirty=true;shDirty=true;redraw()}
 $('rmode').addEventListener('click',()=>setRender(RM+1));
 
 /* ---------- measurement ---------- */
-function measure(g,density){
-  const pos=g.attributes.position,ix=g.index,n=ix?ix.count:pos.count,a=new V3(),b=new V3(),c=new V3(),t=new V3(),u=new V3(),com=new V3();
-  let V=0,A=0;
-  for(let k=0;k+2<n;k+=3){a.fromBufferAttribute(pos,ix?ix.getX(k):k);b.fromBufferAttribute(pos,ix?ix.getX(k+1):k+1);c.fromBufferAttribute(pos,ix?ix.getX(k+2):k+2);
-    const v=a.dot(t.crossVectors(b,c))/6;V+=v;com.x+=v*(a.x+b.x+c.x)/4;com.y+=v*(a.y+b.y+c.y)/4;com.z+=v*(a.z+b.z+c.z)/4;
-    A+=t.subVectors(b,a).cross(u.subVectors(c,a)).length()/2}
-  com.divideScalar(V||1);g.computeBoundingBox();const bb=g.boundingBox.clone(),size=bb.getSize(new V3());V=Math.abs(V);
-  return {vol:V,area:A,com,bb,size,mass:density?V/1000*density:null}
-}
 function combine(cs){
   const bb=new THREE.Box3(),com=new V3();let vol=0,area=0,mass=0,hasM=true;
   for(const c of cs){const p=c.props;bb.union(p.bb);vol+=p.vol;area+=p.area;com.addScaledVector(p.com,p.vol);if(p.mass==null)hasM=false;else mass+=p.mass}
   com.divideScalar(vol||1);return {vol,area,mass:hasM?mass:null,bb,size:bb.getSize(new V3()),com}
 }
-function sectionArea(g,pl){
-  const pos=g.attributes.position,ix=g.index,n=ix?ix.count:pos.count,v=[new V3(),new V3(),new V3()],d=[0,0,0],o=pl.coplanarPoint(new V3()),nt=new V3(),e1=new V3(),e2=new V3(),dir=new V3(),q=[];
-  let S=0;
-  for(let k=0;k+2<n;k+=3){
-    for(let j=0;j<3;j++){v[j].fromBufferAttribute(pos,ix?ix.getX(k+j):k+j);d[j]=pl.distanceToPoint(v[j])+1e-7}
-    if((d[0]>0)===(d[1]>0)&&(d[1]>0)===(d[2]>0))continue;
-    q.length=0;
-    for(let j=0;j<3;j++){const a=j,b=(j+1)%3;if((d[a]>0)!==(d[b]>0))q.push(v[a].clone().lerp(v[b],d[a]/(d[a]-d[b])))}
-    if(q.length!==2)continue;
-    nt.crossVectors(e1.subVectors(v[1],v[0]),e2.subVectors(v[2],v[0]));dir.crossVectors(pl.normal,nt);
-    let p0=q[0],p1=q[1];if(e1.subVectors(p1,p0).dot(dir)<0)[p0,p1]=[p1,p0];
-    S+=e1.subVectors(p0,o).cross(e2.subVectors(p1,o)).dot(pl.normal)/2}
-  return Math.abs(S)
-}
-function sectionSegs(g,pl,shift){
-  /* plain-number version (no Vector3 allocations): fast enough to run every frame while the slider moves */
-  const P=g.attributes.position.array,ix=g.index?g.index.array:null,n=ix?ix.length:P.length/3,nx=pl.normal.x,ny=pl.normal.y,nz=pl.normal.z,c0=pl.constant,sx=shift.x,sy=shift.y,sz=shift.z;
-  let out=new Float32Array(1024),m=0;const I=[0,0,0],D=[0,0,0];
-  for(let k=0;k+2<n;k+=3){
-    let pos=0,neg=0;
-    for(let j=0;j<3;j++){const v=ix?ix[k+j]:k+j;I[j]=v*3;const d=nx*P[v*3]+ny*P[v*3+1]+nz*P[v*3+2]+c0+1e-7;D[j]=d;if(d>0)pos++;else neg++}
-    if(!pos||!neg)continue;
-    if(m+6>out.length){const o=new Float32Array(out.length*2);o.set(out);out=o}
-    let w=0;
-    for(let j=0;j<3&&w<2;j++){const a=j,b=(j+1)%3;if((D[a]>0)!==(D[b]>0)){const t=D[a]/(D[a]-D[b]),A=I[a],B=I[b];
-      out[m++]=P[A]+(P[B]-P[A])*t+sx;out[m++]=P[A+1]+(P[B+1]-P[A+1])*t+sy;out[m++]=P[A+2]+(P[B+2]-P[A+2])*t+sz;w++}}
-    if(w<2)m-=3*w}
-  return out.slice(0,m)}
 const selBB=()=>{const b=new THREE.Box3();if(sel)for(const c of sel.comps)b.union(c.props.bb);return b};
 
 /* ---------- build / rebuild ---------- */
-function rebuild(){
+/* Each build() reads P through a recording proxy, so the viewer knows which parameters a part depends on.
+   Moving one slider rebuilds only the parts that read it; hiding a part rebuilds nothing. */
+let deps=null;const inner={};
+const PX=new Proxy(P,{ownKeys:t=>{deps&&deps.add('*');return Reflect.ownKeys(t)},get:(t,id)=>{const o=t[id];if(!o||typeof o!=='object')return o;
+  return inner[id]||(inner[id]=new Proxy(o,{ownKeys:u=>{deps&&deps.add(id+'.*');return Reflect.ownKeys(u)},get:(u,k)=>{deps&&deps.add(id+'.'+String(k));return u[k]}}))}});
+const treeFor=c=>c.tree||(c.tree=treeOf(c.geo));
+function build(changed){
   for(const c of comps){
-    const g=c.spec.build(P,c.k);if(!g.attributes.normal)g.computeVertexNormals();
-    if(c.geo)c.geo.dispose();c.geo=g;c.mesh.geometry=c.back.geometry=c.front.geometry=g;
-    c.edges.geometry.dispose();c.edges.geometry=new THREE.EdgesGeometry(g,28);
+    if(changed&&c.deps&&!c.deps.has(changed)&&!c.deps.has(changed.split('.')[0]+'.*')&&!c.deps.has('*'))continue;
+    deps=c.deps=new Set();const g=c.spec.build(PX,c.k);deps=null;if(!g.attributes.normal)g.computeVertexNormals();
+    if(c.geo)c.geo.dispose();c.geo=g;c.tree=null;c.mesh.geometry=c.back.geometry=c.front.geometry=g;
+    c.edges.geometry.dispose();c.edges.geometry=new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(edgesOf(g),3));
     c.props=measure(g,c.spec.density)}
+  warm()}
+function refit(){
   MB.makeEmpty();for(const c of comps)if(c.show)MB.union(c.props.bb);
   if(MB.isEmpty())MB.set(new V3(-1,-1,-1),new V3(1,1,1));
   MB.getCenter(MC);diag=MB.getSize(new V3()).length();
@@ -438,11 +512,13 @@ function rebuild(){
   grid.position.set(MC.x,MB.min.y-0.01,MC.z);
   if(sel)box.box.copy(selBB());
   TU.org.value.copy(MC);fitSun();csDirty=true;
-  applySection();dirty=true
+  applySection();redraw()
 }
+function rebuild(changed){build(changed);refit()}
+/* build the pick/cut trees of big parts in idle time, so the first hover or section is instant */
+let warmQ=0;function warm(){if(warmQ)return;warmQ=setTimeout(()=>{warmQ=0;const c=comps.find(c=>!c.tree&&c.geo.attributes.position);if(c){treeFor(c);warm()}},30)}
 
 /* ---------- sections ---------- */
-const AX={x:new V3(1,0,0),y:new V3(0,1,0),z:new V3(0,0,1)};
 const SECS=[{id:'off',name:'Off'},
   {id:'x',name:'X · centre',axis:'x',centre:true,note:'YZ plane'},
   {id:'y',name:'Y · centre',axis:'y',centre:true,note:'XZ plane'},
@@ -453,10 +529,13 @@ const secPos=s=>(s.centre?MC[s.axis]:s.fixed!=null?s.fixed:s.at(P))+secOff;
    Clipping materials are touched only when a section turns on or off (touching them forces three.js to re-resolve shaders).
    The cut outline is rebuilt at most once per frame, and areas and readouts wait until the slider rests for 120 ms. */
 let clipOn=null,outlQ=0,slowT=0;
+let cutN=0;   /* goes up whenever the plane or a part changes; a part's cut area is reused while its stamp matches */
 function rebuildOutlines(){outlQ=0;const on=!!secOn,sh=cut.normal.clone().multiplyScalar(-diag*1.5e-4);
-  for(const c of comps){c.outl.visible=on&&c.show;if(on&&c.show){const seg=sectionSegs(c.geo,cut,sh);c.outl.geometry.dispose();const g=new LineSegmentsGeometry();if(seg.length)g.setPositions(seg);c.outl.geometry=g;c.outl.visible=seg.length>0}}dirty=true}
+  for(const c of comps){c.outl.visible=on&&c.show;if(on&&c.show){const {seg,area}=planeCut(treeFor(c),cut,sh);c.secA=area;c.cutN=cutN;
+    c.outl.geometry.dispose();const g=new LineSegmentsGeometry();if(seg.length)g.setPositions(seg);c.outl.geometry=g;c.outl.visible=seg.length>0}}redraw()}
+function areaOf(c){if(c.cutN!==cutN){c.secA=planeCut(treeFor(c),cut,null).area;c.cutN=cutN}return c.secA}
 function applySection(live){
-  const on=!!secOn;
+  const on=!!secOn;cutN++;
   /* nudge the plane a hair off the exact value so it never lies on a mesh face or a lathe seam (that is what made caps speckle) */
   if(on){const n=AX[secOn.axis].clone().multiplyScalar(secFlip?1:-1),p=MC.clone();p[secOn.axis]=secPos(secOn)+diag*3.7e-6;cut.setFromNormalAndCoplanarPoint(n,p)}
   const cp=cut.projectPoint(MC,new V3()),q=new THREE.Quaternion().setFromUnitVectors(new V3(0,0,1),cut.normal),S=diag*4;
@@ -465,9 +544,9 @@ function applySection(live){
     if(flip){c.mesh.material.clippingPlanes=on?CUT:NONE;c.edges.material.clippingPlanes=on?CUT:NONE;c.mesh.material.needsUpdate=c.edges.material.needsUpdate=true}
     for(const o of [c.back,c.front,c.cap])o.visible=on&&c.show;
     c.cap.position.copy(cp);c.cap.quaternion.copy(q);c.cap.scale.set(S,S,1)}
-  if(live){if(!outlQ)outlQ=requestAnimationFrame(rebuildOutlines);secLabel();clearTimeout(slowT);slowT=setTimeout(()=>{renderSecCtl();renderPanelProps();shDirty=true;dirty=true},120)}
+  if(live){if(!outlQ)outlQ=requestAnimationFrame(rebuildOutlines);secLabel();clearTimeout(slowT);slowT=setTimeout(()=>{renderSecCtl();renderPanelProps();shDirty=true;redraw()},120)}
   else{if(outlQ)cancelAnimationFrame(outlQ);rebuildOutlines();renderSecCtl();shDirty=true}
-  dirty=true
+  redraw()
 }
 function secLabel(){const l=$('slab');if(!l||!secOn)return;l.firstChild.textContent=`${secOn.name} · ${secOn.axis.toUpperCase()}`;l.lastChild.textContent=fmt(secPos(secOn),2)}
 function setSection(s){secOn=s&&s.id!=='off'?s:null;secOff=0;secFlip=false;renderSecs();applySection();renderPanelProps()}
@@ -477,7 +556,7 @@ function renderSecs(){
   const id=secOn?secOn.id:'off';
   for(const b of $('axb').querySelectorAll('[data-ax]')){const on=id===b.dataset.ax;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
   if(popOpen)renderPop()}
-function secRows(){const rows=[];if(!secOn)return rows;for(const nd of nodes){const cs=nd.comps.filter(c=>c.show);if(!cs.length)continue;let a=0;for(const c of cs)a+=sectionArea(c.geo,cut);if(a>1e-3)rows.push([cs[0].capCol,nd.name,a])}return rows}
+function secRows(){const rows=[];if(!secOn)return rows;for(const nd of nodes){const cs=nd.comps.filter(c=>c.show);if(!cs.length)continue;let a=0;for(const c of cs)a+=areaOf(c);if(a>1e-3)rows.push([cs[0].capCol,nd.name,a])}return rows}
 function renderPop(){
   const id=secOn?secOn.id:'off',list=SECS.filter(s=>s.id!=='off');
   const rows=secRows();
@@ -485,7 +564,7 @@ function renderPop(){
   <div class="scan"><span>Least material${sel?' · '+esc(sel.name):''}</span><button data-scan="x" title="Scan along X">X</button><button data-scan="y" title="Scan along Y">Y</button><button data-scan="z" title="Scan along Z">Z</button></div>
   ${secOn?`<h4 style="border-top:var(--hair)">Section area</h4><div class="ar">${rows.length?rows.map(([col,n,a])=>`<div><span class="sw" style="background:${col}"></span>${esc(n)}<b>${fmt(a,1)} mm²</b></div>`).join(''):'<div>Plane misses every part.</div>'}</div>`:''}`}
 function renderSecCtl(){
-  const el=$('secstrip');el.classList.toggle('show',!!secOn);if(!secOn){el.innerHTML='';if(popOpen)renderPop();return}
+  const el=$('secstrip');el.classList.toggle('show',!!secOn);if(!secOn){el.innerHTML='';el.dataset.k='';if(popOpen)renderPop();return}
   const span=MB.getSize(new V3())[secOn.axis]/2,at=secPos(secOn);
   if(!el.dataset.k||el.dataset.k!==secOn.id+'|'+span.toFixed(3)){el.dataset.k=secOn.id+'|'+span.toFixed(3);
     el.innerHTML=`<button id="slab" title="Back to the plane's start position" aria-label="Reset offset"><b></b><span></span></button><input type="range" id="soff" aria-label="Offset" min="${-span}" max="${span}" step="0.1"><input id="soffn" type="number" step="0.1" aria-label="Offset in mm"><i>mm</i><button id="sflip" title="Flip side" aria-label="Flip side"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 1.5v13M2 5l3.5 3L2 11zM14 5l-3.5 3 3.5 3z"/></svg></button><button id="sface" title="Look at cut" aria-label="Look at cut"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></svg></button><button id="sclose" title="Section off" aria-label="Section off"><svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.3"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>`;
@@ -505,7 +584,7 @@ document.addEventListener('pointerdown',e=>{if(popOpen&&!e.target.closest('#secp
 function scan(axis){
   const T=sel?sel.comps:comps.filter(c=>c.show),bb=new THREE.Box3();for(const c of T)bb.union(c.props.bb);
   const lo=bb.min[axis],hi=bb.max[axis],m=(hi-lo)*0.06,pl=new THREE.Plane();let best=null;
-  for(let k=0;k<=96;k++){const t=lo+m+(hi-lo-2*m)*k/96;pl.set(AX[axis].clone().negate(),t);let a=0;for(const c of T)a+=sectionArea(c.geo,pl);if(a>1e-3&&(!best||a<best.a))best={t,a}}
+  for(let k=0;k<=96;k++){const t=lo+m+(hi-lo-2*m)*k/96;pl.set(AX[axis].clone().negate(),t);let a=0;for(const c of T)a+=planeCut(treeFor(c),pl,null).area;if(a>1e-3&&(!best||a<best.a))best={t,a}}
   if(!best)return;
   const i=SECS.findIndex(s=>s.id==='scan'),s={id:'scan',name:`Least · ${sel?sel.name:'assembly'} ${axis.toUpperCase()}`,axis,fixed:best.t,note:`${fmt(best.a,1)} mm² by scan`};
   if(i>=0)SECS[i]=s;else SECS.push(s);setSection(s)
@@ -529,7 +608,7 @@ $('tree').addEventListener('click',e=>{
 });
 $('tree').addEventListener('pointerdown',e=>e.stopPropagation());
 function setShow(c,v){c.show=v;c.grp.visible=v}
-function afterShow(){if(sel){sel.comps=sel.comps.filter(c=>c.show);if(!sel.comps.length)sel=null}rebuild();select(sel)}
+function afterShow(){if(hov&&!hov.show)hov=null;if(sel){sel.comps=sel.comps.filter(c=>c.show);if(!sel.comps.length)sel=null}refit();select(sel)}
 
 /* ---------- panel ---------- */
 const VERS=MODEL.versions||[],LAST=VERS[VERS.length-1];
@@ -552,22 +631,22 @@ function renderPanel(){
     (c&&c.params.length?`<div class="prms">${sel.shared?`<p class="m" style="margin:0 0 12px">Shared by all ${c.count} ${esc((c.item||c.name).toLowerCase())}s.</p>`:''}${c.params.map(p=>`<div class="prm"><label for="p_${p.key}">${esc(p.label)}</label><input type="range" id="p_${p.key}" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P[c.id][p.key]}"><span class="num"><input type="number" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P[c.id][p.key]}" aria-label="${esc(p.label)}"><i>${esc(p.unit||'')}</i></span></div>`).join('')}</div>`:c?'<p class="m">No adjustable parameters for this part.</p>':'<p class="m">Mixed parts. Select one to adjust it.</p>');
     el.querySelectorAll('[data-k]').forEach(inp=>inp.addEventListener(inp.type==='range'?'input':'change',e=>{
       const p=c.params.find(p=>p.key===e.target.dataset.k),v=Math.min(p.max,Math.max(p.min,+e.target.value||p.min));P[c.id][p.key]=v;
-      el.querySelectorAll(`[data-k="${p.key}"]`).forEach(o=>{if(o!==e.target||o.type==='number')o.value=v});rebuild();renderPanelProps()}))}
+      el.querySelectorAll(`[data-k="${p.key}"]`).forEach(o=>{if(o!==e.target||o.type==='number')o.value=v});rebuild(c.id+'.'+p.key);renderPanelProps()}))}
   renderPanelProps()
 }
 function renderPanelProps(){
   const pp=$('pp');if(!pp)return;
-  if(sel){let a=0;if(secOn)for(const c of sel.comps)a+=sectionArea(c.geo,cut);pp.innerHTML=propsHTML(combine(sel.comps),secOn?`<dt>Section area</dt><dd>${fmt(a,1)} mm²</dd>`:'')}
+  if(sel){let a=0;if(secOn)for(const c of sel.comps)a+=areaOf(c);pp.innerHTML=propsHTML(combine(sel.comps),secOn?`<dt>Section area</dt><dd>${fmt(a,1)} mm²</dd>`:'')}
   else pp.innerHTML=propsHTML(combine(comps.filter(c=>c.show)))
 }
 function toggle(k){TG[k]=!TG[k];const b=$('axb').querySelector(`[data-tg="${k}"]`);b.classList.toggle('on',TG[k]);b.setAttribute('aria-pressed',TG[k]);
-  if(k==='edges')for(const c of comps)c.edges.visible=TG.edges;if(k==='ccol'){for(const c of comps)c.mesh.material.color.set(swc(c));renderTree();renderPanel()}if(k==='grid'&&grid)grid.visible=TG.grid;if(k==='box')box.visible=!!sel&&TG.box;dirty=true}
+  if(k==='edges')for(const c of comps)c.edges.visible=TG.edges;if(k==='ccol'){for(const c of comps)c.mesh.material.color.set(swc(c));renderTree();renderPanel()}if(k==='grid'&&grid)grid.visible=TG.grid;if(k==='box')box.visible=!!sel&&TG.box;redraw()}
 
 /* ---------- selection & hover ---------- */
 const selOfComp=c=>({key:'c'+c.i,name:c.name,comps:[c],spec:c.spec,shared:(c.spec.count||1)>1});
 const selOfNode=nd=>nd.group?{key:nd.key,name:nd.name,comps:nd.comps.filter(c=>c.show),spec:nd.spec,shared:false}:selOfComp(nd.comps[0]);
 function paint(){const acc=new THREE.Color(0xb2401f),ink=css('--ink');
-  for(const c of comps){const s=!!sel&&sel.comps.includes(c);c.mesh.material.emissiveIntensity=s?0.45:c===hov?0.18:0;c.edges.material.color.copy(s?acc:ink);c.edges.material.opacity=s?0.95:0.5;c.cap.material.uniforms.hk.value=s?0.38:c===hov?0.15:0}dirty=true}
+  for(const c of comps){const s=!!sel&&sel.comps.includes(c);c.mesh.material.emissiveIntensity=s?0.45:c===hov?0.18:0;c.edges.material.color.copy(s?acc:ink);c.edges.material.opacity=s?0.95:0.5;c.cap.material.uniforms.hk.value=s?0.38:c===hov?0.15:0}redraw()}
 function select(s){
   if(s&&!s.comps.length)s=null;sel=s;
   if(sel&&sel.comps.length===1){const nd=nodes.find(n=>n.group&&n.comps.includes(sel.comps[0]));if(nd)nd.open=true}
@@ -577,13 +656,12 @@ function select(s){
 const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
 function setRay(x,y){const r=cv.getBoundingClientRect();ndc.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);ray.setFromCamera(ndc,cam)}
 function hitAt(x,y){
-  setRay(x,y);const ms=comps.filter(c=>c.show).map(c=>c.mesh);for(const m of ms)m.material.side=THREE.DoubleSide;
-  const hs=ray.intersectObjects(ms,false);for(const m of ms)m.material.side=THREE.FrontSide;
-  for(const h of hs){if(secOn&&cut.distanceToPoint(h.point)<-1e-6)continue;
-    const c=comps.find(c=>c.mesh===h.object);
-    if(secOn&&h.face&&h.face.normal.dot(ray.ray.direction)>0){const p=ray.ray.intersectPlane(cut,new V3());return {c,point:p||h.point}}
-    return {c,point:h.point}}
-  return null}
+  setRay(x,y);const o=ray.ray.origin,d=ray.ray.direction,clip=secOn?cut:null;let best=null;
+  for(const c of comps){if(!c.show)continue;const h=rayHit(treeFor(c),o,d,best?best.t:Infinity,clip);if(h){h.c=c;best=h}}
+  if(!best)return null;
+  /* leaving a solid through the cut means the pointer is on the cap, so report the point on the plane */
+  const onCap=clip&&best.back&&ray.ray.intersectPlane(cut,new V3());
+  return {c:best.c,point:onCap||o.clone().addScaledVector(d,best.t)}}
 function pointAt(x,y){const h=hitAt(x,y);if(h)return h.point;const n=cam.getWorldDirection(new V3()),pl=new THREE.Plane().setFromNormalAndCoplanarPoint(n,MC);return ray.ray.intersectPlane(pl,new V3())||MC.clone()}
 
 /* ---------- navigation ---------- */
@@ -592,11 +670,11 @@ function orbit(dx,dy){
   const f=cam.getWorldDirection(new V3()),el=Math.asin(THREE.MathUtils.clamp(f.y,-1,1));
   let a=-dy*0.006;a=THREE.MathUtils.clamp(el+a,-Math.PI/2,Math.PI/2)-el;
   const right=new V3(1,0,0).applyQuaternion(cam.quaternion),q=new THREE.Quaternion().setFromAxisAngle(Y,-dx*0.006).multiply(new THREE.Quaternion().setFromAxisAngle(right,a));
-  cam.position.sub(pivot).applyQuaternion(q).add(pivot);cam.quaternion.premultiply(q);dirty=true}
+  cam.position.sub(pivot).applyQuaternion(q).add(pivot);cam.quaternion.premultiply(q);redraw()}
 function pan(dx,dy,depth){const r=cv.getBoundingClientRect(),w=2*depth*Math.tan(THREE.MathUtils.degToRad(cam.fov/2))/r.height;
-  cam.position.addScaledVector(new V3(1,0,0).applyQuaternion(cam.quaternion),-dx*w).addScaledVector(new V3(0,1,0).applyQuaternion(cam.quaternion),dy*w);dirty=true}
+  cam.position.addScaledVector(new V3(1,0,0).applyQuaternion(cam.quaternion),-dx*w).addScaledVector(new V3(0,1,0).applyQuaternion(cam.quaternion),dy*w);redraw()}
 function zoomAt(x,y,k){const p=pointAt(x,y),off=cam.position.clone().sub(p),d=off.length();let s=Math.exp(k);
-  s=THREE.MathUtils.clamp(s,Math.max(diag*0.002,0.2)/d,diag*25/d);cam.position.copy(p).addScaledVector(off,s);dirty=true}
+  s=THREE.MathUtils.clamp(s,Math.max(diag*0.002,0.2)/d,diag*25/d);cam.position.copy(p).addScaledVector(off,s);redraw()}
 function depthOf(p){return Math.max(p.clone().sub(cam.position).dot(cam.getWorldDirection(new V3())),diag*0.01)}
 function showPivot(on){const el=$('pivot');if(!on){el.style.display='none';return}const v=pivot.clone().project(cam),r=cv.getBoundingClientRect();el.style.display='block';el.style.left=(v.x+1)/2*r.width+'px';el.style.top=(1-v.y)/2*r.height+'px'}
 
@@ -646,7 +724,7 @@ function fitDist(){const r=diag/2,v=THREE.MathUtils.degToRad(cam.fov/2),h=Math.a
 function goView(dir,dist,target,upIn){
   const piv=target||(sel?selBB().getCenter(new V3()):MC.clone()),d=dist||cam.position.distanceTo(piv);dir=dir.clone().normalize();
   const up=upIn||(Math.abs(dir.y)>0.999?new V3(0,0,dir.y>0?-1:1):Y),m=new THREE.Matrix4().lookAt(dir,new V3(),up),q1=new THREE.Quaternion().setFromRotationMatrix(m);
-  tween={q0:cam.quaternion.clone(),q1,p0:cam.position.clone(),piv,d0:cam.position.distanceTo(piv),d,t0:performance.now(),dur:matchMedia('(prefers-reduced-motion:reduce)').matches?1:380};dirty=true}
+  tween={q0:cam.quaternion.clone(),q1,p0:cam.position.clone(),piv,d0:cam.position.distanceTo(piv),d,t0:performance.now(),dur:matchMedia('(prefers-reduced-motion:reduce)').matches?1:380};redraw()}
 const snapAx=v=>{const a=[Math.abs(v.x),Math.abs(v.y),Math.abs(v.z)],i=a.indexOf(Math.max(...a)),o=new V3();o.setComponent(i,Math.sign(v.getComponent(i))||1);return o};
 function stepView(k){
   let dir=snapAx(cam.getWorldDirection(new V3()).negate()),u=new V3(0,1,0).applyQuaternion(cam.quaternion);
@@ -660,13 +738,13 @@ function stepView(k){
   else if(k==='ccw')u=r.clone();
   goView(dir,null,null,u)}
 $('cubeui').addEventListener('click',e=>{const b=e.target.closest('[data-step]');if(b)stepView(b.dataset.step)});
-view.addEventListener('pointermove',e=>{const r=view.getBoundingClientRect(),lx=e.clientX-r.left,ly=e.clientY-r.top;$('cubeui').classList.toggle('show',lx>r.width-CUBE-CM-12&&ly<CM+CUBE+12)});
+view.addEventListener('pointermove',e=>{const r=view.getBoundingClientRect(),lx=e.clientX-r.left,ly=e.clientY-r.top,t=$('tree').getBoundingClientRect();
+  $('cubeui').classList.toggle('show',lx>r.width-CUBE-CM-12&&ly<CM+CUBE+12);$('tree').classList.toggle('near',e.clientX<t.right+40&&e.clientY<t.bottom+40)});
 view.addEventListener('pointerleave',()=>{$('cubeui').classList.remove('show');$('tree').classList.remove('near')});
-view.addEventListener('pointermove',e=>{const t=$('tree').getBoundingClientRect(),m=40;$('tree').classList.toggle('near',e.clientX<t.right+m&&e.clientY<t.bottom+m)});
 function home(){goView(new V3(1,0.8,1.15),fitDist(),MC.clone())}
 function fit(){goView(cam.getWorldDirection(new V3()).negate(),fitDist(),MC.clone())}
 function stepTween(){if(!tween)return;const k=Math.min(1,(performance.now()-tween.t0)/tween.dur),s=k<.5?2*k*k:1-((-2*k+2)**2)/2,q=new THREE.Quaternion().slerpQuaternions(tween.q0,tween.q1,s);
-  const goal=new V3(0,0,tween.d0+(tween.d-tween.d0)*s).applyQuaternion(q).add(tween.piv);cam.quaternion.copy(q);cam.position.lerpVectors(tween.p0,goal,s);dirty=true;if(k>=1)tween=null}
+  const goal=new V3(0,0,tween.d0+(tween.d-tween.d0)*s).applyQuaternion(q).add(tween.piv);cam.quaternion.copy(q);cam.position.lerpVectors(tween.p0,goal,s);if(k>=1)tween=null}
 
 /* ---------- view cube (Y up, +Z front, +X right) ---------- */
 const cubeScene=new THREE.Scene(),cubeCam=new THREE.OrthographicCamera(-1.32,1.32,1.32,-1.32,0.1,20);
@@ -686,28 +764,25 @@ function buildCube(){
   [['X','#d81e5b',new V3(1,0,0)],['Y','#3da35d',new V3(0,1,0)],['Z','#2660a4',new V3(0,0,1)]].forEach(([t,col,d])=>{
     const g=new THREE.BufferGeometry().setFromPoints([o,o.clone().addScaledVector(d,L)]),ln=new THREE.Line(g,new THREE.LineBasicMaterial({color:col,depthTest:false}));ln.renderOrder=10;axes.add(ln);
     const s=label(t,col);s.position.copy(o).addScaledVector(d,L+0.16);axes.add(s)});
-  dirty=true}
+  redraw()}
 function cubeClick(x,y){const r=cv.getBoundingClientRect(),lx=x-r.left-(r.width-CUBE-CM),ly=y-r.top-CM;
   ray.setFromCamera(new THREE.Vector2(lx/CUBE*2-1,-ly/CUBE*2+1),cubeCam);const h=ray.intersectObject(cube,false)[0];if(!h)return;
   const s=v=>Math.abs(v)>0.32?Math.sign(v):0,d=new V3(s(h.point.x),s(h.point.y),s(h.point.z));if(d.lengthSq()===0)return;goView(d)}
 
 /* ---------- theme ---------- */
 function tint(){const ink=css('--ink'),rule=css('--gridc');if(grid){grid.geometry.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(grid.geometry.attributes.position.count*3).map((_,i)=>[rule.r,rule.g,rule.b][i%3]),3));grid.material.vertexColors=true;grid.material.needsUpdate=true}
-  for(const c of comps)if(!sel||!sel.comps.includes(c))c.edges.material.color.copy(ink);dirty=true}
+  for(const c of comps)if(!sel||!sel.comps.includes(c))c.edges.material.color.copy(ink);redraw()}
 function retheme(){tint();buildCube();paint()}
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',retheme);
 new MutationObserver(retheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
 /* ---------- size & loop ---------- */
 /* re-read the pixel ratio on every resize and when the window moves to another screen, so the canvas never renders at 1x on a Retina display */
-function sizeAll(){const w=view.clientWidth,h=view.clientHeight;if(renderer.getPixelRatio()!==DPR())renderer.setPixelRatio(DPR());renderer.setSize(w,h,false);OUTL.resolution.set(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();dirty=true}
+function sizeAll(){const w=view.clientWidth,h=view.clientHeight;if(renderer.getPixelRatio()!==DPR())renderer.setPixelRatio(DPR());renderer.setSize(w,h,false);OUTL.resolution.set(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();redraw()}
 (function watchDpr(){const mq=matchMedia(`(resolution: ${window.devicePixelRatio||1}dppx)`);mq.addEventListener('change',()=>{sizeAll();watchDpr()},{once:true})})();
-const ro=new ResizeObserver(()=>{sizeAll();const w=view.clientWidth,h=view.clientHeight;cam.aspect=w/h;cam.updateProjectionMatrix();dirty=true});ro.observe(view);
-function frame(){
-  stepTween();
-  if(dirty){dirty=false;renderNow();if(FB.round.length)placePins()}
-  requestAnimationFrame(frame)}
-function renderNow(){{const w=view.clientWidth,h=view.clientHeight;
+new ResizeObserver(sizeAll).observe(view);
+function frame(){raf=0;stepTween();renderNow();if(FB.round.length)placePins();if(tween)redraw()}
+function renderNow(){const w=view.clientWidth,h=view.clientHeight;
     const R=diag*0.9,dc=MC.clone().sub(cam.position).dot(cam.getWorldDirection(new V3()));
     cam.near=Math.max(diag*2e-4,dc-R);cam.far=Math.max(dc+R,cam.near+diag);cam.updateProjectionMatrix();
     if(secOn){const pr=renderer.getPixelRatio(),v=MC.clone().project(cam);HU.dpr.value=pr;HU.org.value.set((v.x+1)/2*w*pr,(v.y+1)/2*h*pr)}
@@ -715,14 +790,14 @@ function renderNow(){{const w=view.clientWidth,h=view.clientHeight;
     renderer.setScissorTest(false);renderer.setViewport(0,0,w,h);renderer.clear(true,true,true);renderer.render(scene,cam);
     const f=cam.getWorldDirection(new V3());cubeCam.position.copy(f).multiplyScalar(-6);cubeCam.quaternion.copy(cam.quaternion);
     renderer.clearDepth();renderer.setScissorTest(true);renderer.setScissor(w-CUBE-CM,h-CUBE-CM,CUBE,CUBE);renderer.setViewport(w-CUBE-CM,h-CUBE-CM,CUBE,CUBE);
-    const tm=renderer.toneMapping;renderer.toneMapping=THREE.NoToneMapping;renderer.render(cubeScene,cubeCam);renderer.toneMapping=tm;renderer.setScissorTest(false);renderer.setViewport(0,0,w,h)}}
+    const tm=renderer.toneMapping;renderer.toneMapping=THREE.NoToneMapping;renderer.render(cubeScene,cubeCam);renderer.toneMapping=tm;renderer.setScissorTest(false);renderer.setViewport(0,0,w,h)}
 
 /* ---------- details panel: hidden by default, toggle, drag to resize ---------- */
 const app=$('app');let panelOn=false;
 const SW_MIN=300,SW_MAX=()=>Math.max(SW_MIN,Math.min(900,innerWidth*0.6));
 function setW(w){w=Math.round(Math.min(SW_MAX(),Math.max(SW_MIN,w)));app.style.setProperty('--sw',w+'px');try{localStorage.setItem('caddy.sw',w)}catch(_){};return w}
 try{const w=+localStorage.getItem('caddy.sw');if(w)setW(w)}catch(_){}
-function setPanel(on){panelOn=on;app.classList.toggle('closed',!on);const b=$('ptg');b.setAttribute('aria-expanded',on);b.setAttribute('aria-label',on?'Hide details panel':'Show details panel');dirty=true}
+function setPanel(on){panelOn=on;app.classList.toggle('closed',!on);const b=$('ptg');b.setAttribute('aria-expanded',on);b.setAttribute('aria-label',on?'Hide details panel':'Show details panel');redraw()}
 $('ptg').addEventListener('click',()=>setPanel(!panelOn));
 $('ptg').addEventListener('pointerdown',e=>e.stopPropagation());
 const grip=$('grip');
@@ -817,10 +892,11 @@ function fbUp(e){if(!FB.drag)return false;const d=FB.drag;FB.drag=null;const r=c
   fbTarget({kind:'area',parts,point:acc,poly:P,at:[x1,(y0+y1)/2]});return true}
 const f1=v=>(Math.round(v*10)/10).toString();
 function partNames(names){const nm=[...new Set(names)];return nm.length>3?nm.slice(0,3).join(', ')+` +${nm.length-3}`:nm.join(', ')}
-async function snapshot(t){box.visible=false;const pv=$('pins').style.display;renderNow();const src=cv.toDataURL('image/png');box.visible=!!sel&&TG.box;dirty=true;
-  const im=new Image();im.src=src;await im.decode();const pr=renderer.getPixelRatio(),W=im.width,H=im.height,k=Math.min(1,1400/W);
+async function snapshot(t){const pr=renderer.getPixelRatio(),W=cv.width,H=cv.height,k=Math.min(1,1400/W);
   const c=document.createElement('canvas');c.width=Math.round(W*k);c.height=Math.round(H*k);const x=c.getContext('2d');
-  x.fillStyle=getComputedStyle(view).backgroundColor;x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+  x.fillStyle=getComputedStyle(view).backgroundColor;x.fillRect(0,0,c.width,c.height);
+  /* copy the frame in the same task it was drawn in, before the browser clears the WebGL buffer */
+  box.visible=false;renderNow();x.drawImage(cv,0,0,c.width,c.height);box.visible=!!sel&&TG.box;redraw();
   const s=pr*k;x.strokeStyle='#b2401f';x.lineWidth=Math.max(2,2*s);x.setLineDash([8*s,6*s]);
   if(t.poly){x.beginPath();t.poly.forEach(([px,py],i)=>i?x.lineTo(px*s,py*s):x.moveTo(px*s,py*s));x.closePath();x.stroke()}
   else{const v=t.point.clone().project(cam),px=(v.x+1)/2*c.width,py=(1-v.y)/2*c.height;x.setLineDash([]);x.beginPath();x.arc(px,py,14*s,0,Math.PI*2);x.stroke()}
@@ -920,7 +996,7 @@ fbBadge();
 /* ---------- start ---------- */
 rebuild();renderSecs();select(null);retheme();setRender(RM);
 cam.position.copy(MC).add(new V3(1,0.8,1.15).normalize().multiplyScalar(fitDist()));cam.lookAt(MC);
-$('load').remove();requestAnimationFrame(frame);
+$('load').remove();redraw();
 syncStart();
 document.fonts.load('600 30px "Source Code Pro"').then(buildCube).catch(()=>{});
 

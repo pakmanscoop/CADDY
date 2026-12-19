@@ -113,6 +113,7 @@ const MODEL={
 - Parts made in CAD: tessellate the STEP in the workspace, then `build:()=>meshB64(vertsBase64, indicesBase64)` with `params:[]`. For large meshes, publish them as a JSON file beside the page and fetch it.
 - **Versions:** every time you change a model for Pakho, append `{v, date, note}` to `MODEL.versions` (V1, V2, …, today's date, a few words on what changed).
 - Clamp parameters inside `build` so no combination makes a broken solid (a neck wider than its shaft, a hole through a floor).
+- `build` must depend only on `P` and `k` (no outside variables that change). The viewer records which parameters each part reads and, when a slider moves, rebuilds only the parts that read it.
 
 ## Before delivering
 
