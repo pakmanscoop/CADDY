@@ -1,6 +1,7 @@
 /* CADDY viewer: a 3D sheet for Noah & Grey and Hash Inc. models. One file, loaded by every model page.
    Model pages: import {mount,lathe,meshB64,THREE} from 'caddy'; mount(MODEL);
-   Edit this file (or the repo's sources) once and every model updates. */
+   Edit this file (or the repo's sources) once and every model updates.
+   Params: sliders {key,label,min,max,step,value,unit}; text boxes {type:'text',value,max}; dropdowns {type:'select',options,value} (1.6). */
 import * as THREE from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {HorizontalBlurShader} from 'three/addons/shaders/HorizontalBlurShader.js';
@@ -9,7 +10,7 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 export {THREE};
-export const VERSION='1.5.0';
+export const VERSION='1.6.0';
 /* Self-update. Pages import caddy3d@1, and browsers may keep that copy for up to 7 days. When loaded from that URL,
    ask the CDN for viewer/version.js (tiny, never browser-cached) and, if a newer 1.x exists, mount with that exact version. */
 const CDN='https://cdn.jsdelivr.net/npm/caddy3d@',ALIAS=import.meta.url.startsWith(CDN+'1/');
@@ -287,6 +288,8 @@ dl.p dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .prm{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:2px 10px;align-items:center;margin-bottom:10px}
 .prm label{grid-column:1/-1;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
 .prm input[type=range]{width:100%;height:30px;margin:0;accent-color:var(--ink)}
+.prm .ptx,.prm .psel{grid-column:1/-1;width:100%;height:32px;border:var(--hair);border-radius:0;background:transparent;color:var(--ink);font:inherit;font-size:15px;padding:0 7px;box-sizing:border-box}
+.prm .ptx:focus,.prm .psel:focus{outline:none;border-color:var(--ink)}
 .num{display:flex;align-items:center;border:var(--hair);height:32px}
 .num input{width:100%;border:0;background:transparent;padding:0 0 0 7px;font-size:15px;text-align:right;font-variant-numeric:tabular-nums}
 .num i{font-style:normal;color:var(--mute);font-size:11px;padding:0 7px 0 4px}
@@ -625,16 +628,27 @@ function propsHTML(pr,extra){
   return `<dl class="p"><dt>Size X</dt><dd>${fmt(s.x,2)} mm</dd><dt>Size Y</dt><dd>${fmt(s.y,2)} mm</dd><dt>Size Z</dt><dd>${fmt(s.z,2)} mm</dd>${extra||''}</dl>
   <details class="more pm"${propsOpen?' open':''}><summary>Volume · mass<b>${vm}</b></summary><dl class="p"><dt>Volume</dt><dd>${fmt(pr.vol/1000,2)} cm³</dd>${pr.mass!=null?`<dt>Mass</dt><dd>${fmt(pr.mass,1)} g</dd>`:''}<dt>Surface</dt><dd>${fmt(pr.area/100,1)} cm²</dd><dt>Centre of mass</dt><dd>${fmt(pr.com.x,1)}, ${fmt(pr.com.y,1)}, ${fmt(pr.com.z,1)}</dd></dl></details>`}
 document.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('pm'))propsOpen=e.target.open},true);
+/* Parameter controls. Default: slider + number {key,label,min,max,step,value,unit}.
+   type:'text' {key,label,type:'text',value:'…',max:80}: a typed string (P holds the string).
+   type:'select' {key,label,type:'select',options:['a','b'] or [{value,label}],value}: a list (P holds the option's value). */
+const prmOpts=p=>(p.options||[]).map(o=>o!==null&&typeof o==='object'?{value:o.value,label:o.label!=null?String(o.label):String(o.value)}:{value:o,label:String(o)});
+function prmHTML(c,p){const v=P[c.id][p.key],lab=`<label for="p_${p.key}">${esc(p.label)}</label>`;
+  if(p.type==='text')return `<div class="prm">${lab}<input class="ptx" type="text" id="p_${p.key}" data-k="${p.key}" maxlength="${p.max||80}" value="${esc(v)}" spellcheck="false" autocomplete="off"></div>`;
+  if(p.type==='select')return `<div class="prm">${lab}<select class="psel" id="p_${p.key}" data-k="${p.key}">${prmOpts(p).map(o=>`<option value="${esc(o.value)}"${String(o.value)===String(v)?' selected':''}>${esc(o.label)}</option>`).join('')}</select></div>`;
+  return `<div class="prm">${lab}<input type="range" id="p_${p.key}" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"><span class="num"><input type="number" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}" aria-label="${esc(p.label)}"><i>${esc(p.unit||'')}</i></span></div>`}
 function renderPanel(){
   const el=$('selbox');
   if(!sel){el.innerHTML=`<div class="who"><h3>Assembly</h3><span>${comps.filter(c=>c.show).length} parts</span></div><div id="pp"></div><p class="m">Click a part, or a name at the top left.</p>`}
   else{const c=sel.spec,n=sel.comps.length;
     const sub=c?(c.material||'')+(n>1?` · ${n} parts`:''):`${n} parts`;
     el.innerHTML=`<div class="who"><span class="sw" style="background:${swc(sel.comps[0])}"></span><h3>${esc(sel.name)}</h3><span>${esc(sub)}</span></div><div id="pp"></div>`+
-    (c&&c.params.length?`<div class="prms">${sel.shared?`<p class="m" style="margin:0 0 12px">Shared by all ${c.count} ${esc((c.item||c.name).toLowerCase())}s.</p>`:''}${c.params.map(p=>`<div class="prm"><label for="p_${p.key}">${esc(p.label)}</label><input type="range" id="p_${p.key}" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P[c.id][p.key]}"><span class="num"><input type="number" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P[c.id][p.key]}" aria-label="${esc(p.label)}"><i>${esc(p.unit||'')}</i></span></div>`).join('')}</div>`:c?'<p class="m">No adjustable parameters for this part.</p>':'<p class="m">Mixed parts. Select one to adjust it.</p>');
-    el.querySelectorAll('[data-k]').forEach(inp=>inp.addEventListener(inp.type==='range'?'input':'change',e=>{
-      const p=c.params.find(p=>p.key===e.target.dataset.k),v=Math.min(p.max,Math.max(p.min,+e.target.value||p.min));P[c.id][p.key]=v;
-      el.querySelectorAll(`[data-k="${p.key}"]`).forEach(o=>{if(o!==e.target||o.type==='number')o.value=v});rebuild(c.id+'.'+p.key);renderPanelProps()}))}
+    (c&&c.params.length?`<div class="prms">${sel.shared?`<p class="m" style="margin:0 0 12px">Shared by all ${c.count} ${esc((c.item||c.name).toLowerCase())}s.</p>`:''}${c.params.map(p=>prmHTML(c,p)).join('')}</div>`:c?'<p class="m">No adjustable parameters for this part.</p>':'<p class="m">Mixed parts. Select one to adjust it.</p>');
+    el.querySelectorAll('[data-k]').forEach(inp=>{const p=c.params.find(p=>p.key===inp.dataset.k);
+      if(p.type==='text'){let tm=0;inp.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(()=>{const v=inp.value.slice(0,p.max||80);if(v===P[c.id][p.key])return;P[c.id][p.key]=v;rebuild(c.id+'.'+p.key);renderPanelProps()},250)});return}
+      if(p.type==='select'){inp.addEventListener('change',()=>{const o=prmOpts(p).find(o=>String(o.value)===inp.value);if(!o)return;P[c.id][p.key]=o.value;rebuild(c.id+'.'+p.key);renderPanelProps()});return}
+      inp.addEventListener(inp.type==='range'?'input':'change',e=>{
+      const v=Math.min(p.max,Math.max(p.min,+e.target.value||p.min));P[c.id][p.key]=v;
+      el.querySelectorAll(`[data-k="${p.key}"]`).forEach(o=>{if(o!==e.target||o.type==='number')o.value=v});rebuild(c.id+'.'+p.key);renderPanelProps()})})}
   renderPanelProps()
 }
 function renderPanelProps(){
@@ -823,7 +837,7 @@ async function syncPut(it){if(!SY.live)return;try{const shot=await upl(it.shot),
 async function syncDel(it){if(!SY.live||!it||!it.id)return;try{await SY.db.doc('notes/'+it.id).delete();if(SY.as)for(const u of [it.shot,...(it.imgs||[])])if(typeof u==='string'&&u.startsWith('/_blob/'))await SY.as.delete(u.slice(7)).catch(()=>{})}catch(e){syncMsg('Could not delete: '+(e&&e.message||e))}}
 function viewState(){return {ver:LAST?LAST.v:'',params:JSON.parse(JSON.stringify(P)),render:RM,section:secOn?{id:secOn.id,offset:+secOff.toFixed(3),flip:secFlip}:null,hidden:comps.map((c,i)=>c.show?-1:i).filter(i=>i>=0),hiddenParts:comps.filter(c=>!c.show).map(c=>c.name)}}
 function applyState(st){if(!st)return;const same=st.ver===(LAST?LAST.v:'');
-  if(same&&st.params)for(const id in st.params)if(P[id])for(const k in st.params[id]){const c=MODEL.components.find(c=>c.id===id),pr=c&&c.params.find(p=>p.key===k);if(pr)P[id][k]=Math.min(pr.max,Math.max(pr.min,+st.params[id][k]))}
+  if(same&&st.params)for(const id in st.params)if(P[id])for(const k in st.params[id]){const c=MODEL.components.find(c=>c.id===id),pr=c&&c.params.find(p=>p.key===k);if(pr){const sv=st.params[id][k];if(pr.type==='text'){if(typeof sv==='string')P[id][k]=sv.slice(0,pr.max||80)}else if(pr.type==='select'){const o=prmOpts(pr).find(o=>String(o.value)===String(sv));if(o)P[id][k]=o.value}else P[id][k]=Math.min(pr.max,Math.max(pr.min,+sv))}}
   if(same)rebuild();
   if(st.render!=null)setRender(+st.render);
   if(same&&Array.isArray(st.hidden)){for(const i of st.hidden)if(comps[i])setShow(comps[i],false);afterShow()}

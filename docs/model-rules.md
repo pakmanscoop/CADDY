@@ -108,6 +108,7 @@ const MODEL={
 };
 ```
 
+- **Text and list parameters (CADDY 1.6+):** besides sliders, a param can be `{key:'msg',label:'Message',type:'text',value:'Christmas 2026',max:40}` (a text box, `P[id][key]` is the string) or `{key:'font',label:'Font',type:'select',options:['Inter','Lora'] or [{value:700,label:'Bold 700'}],value:'Inter'}` (a dropdown, `P[id][key]` is the option's value). Use them for wording, fonts and named choices instead of numbered sliders.
 - **Groups:** `count:5, item:'Tube'` repeats one spec as a group with shared parameters; `build(P,k)` gets k = 0..4. Or give different specs the same `group:'Hardware'`. Selecting one member still shows the shared params, with a line saying they're shared.
 - `P[id][key]` holds every value, so one part can depend on another part's parameters (a stem's height moves the dish).
 - Geometry must be closed and consistently wound, or volume and section area come out wrong. `lathe([[r,y],…])` makes turned parts: list the profile counter-clockwise in (r, y), starting and ending on the axis.
