@@ -1,0 +1,14 @@
+{
+  "name": "slicer-a1",
+  "private": true,
+  "version": "1.0.0",
+  "description": "STL slicer for the Bambu Lab A1 that runs in the browser: per-axis control, open and covered faces, toolpath preview, print file and printer link.",
+  "type": "module",
+  "scripts": {
+    "profile": "node tools/make-profile.mjs",
+    "serve": "node test/serve.mjs",
+    "test": "node --test test/engine.test.mjs && python3 test/bridge_test.py",
+    "test:page": "node test/page-check.mjs"
+  },
+  "license": "UNLICENSED"
+}
