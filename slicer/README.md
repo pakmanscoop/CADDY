@@ -60,6 +60,13 @@ start programs). In a browser the Print button saves the file instead.
 **Not yet tried on a real A1, in Bambu Connect or in the installed app.** The file layout follows Bambu Studio
 2.5's own `.gcode.3mf` and the checks below pass, but the first print should be a small part, watched.
 
+To look at a saved file in Bambu Studio, use File > Open Project or drop it on the window (Import only reads
+models and reports an empty file). V1.0 files opened as "The file does not contain any geometry data": their
+settings table kept the reference project's six filament rows beside five filaments, which Bambu Studio's
+`check_project_config` refuses. `engine/studio.js` now holds the rules Bambu Studio applies (read from its
+source: `bbs_3mf.cpp`, `PresetBundle.cpp`, `Config.cpp`, `Plater.cpp`), the packer refuses to write a table that
+breaks them, and the engine test runs them over a whole file.
+
 ## The A1 profile
 
 The start, end, layer-change and timelapse G-code and the settings table the printer expects come from Bambu
@@ -81,6 +88,7 @@ engine/infill.js    patterns: lines, grid, triangles, cubic, honeycomb, gyroid, 
 engine/gcode.js     A1 G-code, time and filament, preview buffers
 engine/template.js  Bambu/Slic3r placeholder language for the printer's own G-code
 engine/pack3mf.js   .gcode.3mf: zip, MD5, PNG
+engine/studio.js    the rules Bambu Studio applies before it accepts a print file, and its settings-line format
 engine/job.js       the slicing job as messages (worker.js wraps it)
 engine/clipper.js  clipper-lib 6.4.2 (BSL-1.0), wrapped as a module by tools/vendor-clipper.mjs
 printer/link.js     Printer block: Bambu Connect, direct, save

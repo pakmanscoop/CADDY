@@ -6,8 +6,8 @@ import {SETTINGS,GROUPS,DEFAULTS,FILAMENTS,FEATURES,MACHINE,clampSettings} from 
 import {pattern} from './engine/infill.js';
 import {mountPrinter} from './printer/link.js';
 
-export const TOOL={name:'Slicer A1',v:'V1.0',date:'2026-12-22'};
-const HISTORY=[{v:'V1.0',date:'2026-12-22',note:'First version'}];
+export const TOOL={name:'Slicer A1',v:'V1.1',date:'2026-12-22'};
+const HISTORY=[{v:'V1.1',date:'2026-12-22',note:'Print file opens in Bambu Studio: settings table in the A1’s own shape, checked against Bambu Studio’s rules before saving'},{v:'V1.0',date:'2026-12-22',note:'First version'}];
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

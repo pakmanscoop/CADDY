@@ -2,6 +2,7 @@
    plus the numbers the page shows: time, filament, and the preview segments. */
 import {F,FEATURES} from './plan.js';
 import {render} from './template.js';
+import {configLine} from './studio.js';
 import {MACHINE,FILAMENTS} from '../settings.js';
 
 export const areaOf=(w,h)=>(w-h)*h+Math.PI*h*h/4;            /* cross-section of one bead, mm² */
@@ -14,7 +15,11 @@ const PATTERN={gyroid:'gyroid',grid:'grid',lines:'line',triangles:'triangles',cu
 /* The full settings table for the print file: the A1 base, the chosen filament, then this job's values. */
 export function projectSettings(P,prof,colour){
   const S=JSON.parse(JSON.stringify(prof.settings)),fil=FILAMENTS[P.filament],pf=prof.filaments[P.filament];
-  const put=(k,v)=>{if(k in S)S[k]=Array.isArray(S[k])?Array(Math.max(S[k].length,1)).fill(String(v)):String(v)};
+  const n=Math.max(1,(S.filament_colour||[]).length);
+  /* one value fills a list at the length it has; a filament's own list is repeated for each filament */
+  const put=(k,v)=>{if(!(k in S))return;
+    if(Array.isArray(S[k]))S[k]=Array.isArray(v)?Array.from({length:n},()=>v.map(String)).flat():Array(Math.max(S[k].length,1)).fill(String(v));
+    else S[k]=String(Array.isArray(v)?v[0]??'':v)};
   if(pf){for(const [k,v] of Object.entries(pf.values))put(k,v);put('filament_settings_id',pf.name);put('filament_ids',pf.id)}
   const plate=PLATE[P.bedType]||'textured_plate',cell=(P.cellX+P.cellY)/2;
   const dens=P.pattern==='none'?0:P.pattern==='solid'?100:Math.max(1,Math.min(100,Math.round(200*P.wSparse/cell)));
@@ -170,12 +175,14 @@ export function makeGcode({layers,plan,P,prof,colour,progress}){
   body.push('M73 P100 R0');
 
   const mm=tot.e,mm3=mm*fa,grams=mm3/1000*P.density;
-  const head=['; HEADER_BLOCK_START','; CADDY slicer for '+MACHINE.name+(prof?', profile '+prof.built:''),
+  /* Bambu Studio reads a print's G-code as its own only below a "; BambuStudio <version>" line, so the file
+     carries that line in the settings table's version and says on the next one who wrote it */
+  const head=['; HEADER_BLOCK_START','; BambuStudio '+(S&&S.version||'02.05.00.66'),'; written by Slicer A1 (CADDY) for the '+MACHINE.name+(prof?', profile '+prof.built:''),
     '; model printing time: '+clock(printTime)+'; total estimated time: '+clock(total),'; total layer number: '+n,
     '; total filament length [mm] : '+mm.toFixed(2),'; total filament volume [cm^3] : '+mm3.toFixed(2),'; total filament weight [g] : '+grams.toFixed(2),
     '; filament_density: '+P.density,'; filament_diameter: '+MACHINE.filamentDia,'; max_z_height: '+maxZ.toFixed(2),'; HEADER_BLOCK_END',''];
   const conf=['; CONFIG_BLOCK_START'];
-  if(S)for(const key of Object.keys(S).sort()){const v=S[key];conf.push('; '+key+' = '+(Array.isArray(v)?v.join(','):String(v)).replace(/\r/g,'').replace(/\n/g,'\\n'))}
+  if(S)for(const key of Object.keys(S).sort())conf.push('; '+key+' = '+configLine(S[key]));
   conf.push('; CONFIG_BLOCK_END','');
   const text=head.join('\n')+'\n'+conf.join('\n')+'\n; EXECUTABLE_BLOCK_START\n'+body.join('\n')+'\n; EXECUTABLE_BLOCK_END\n';
 

@@ -1,6 +1,7 @@
 /* G-code to a Bambu .gcode.3mf print file: a zip with the G-code, its MD5, the settings table and the
    metadata Bambu Connect and the printer read. Works in a browser, a worker and Node (CompressionStream). */
 import {MACHINE,FILAMENTS} from '../settings.js';
+import {tableFaults} from './studio.js';
 
 const enc=new TextEncoder();
 const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c}return t})();
@@ -68,12 +69,16 @@ export async function sketch(preview,size,ink=[178,64,31],paper=[242,239,231]){
   return png(px,size,size)}
 
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-const STUDIO='02.05.00.66',SLOTS=5,ones=Array(SLOTS).fill('1').join(' '),zeros=Array(SLOTS).fill('0').join(' ');
+const STUDIO='02.05.00.66';
 const PLATE={'Textured PEI Plate':'textured_plate','Cool Plate':'cool_plate','Engineering Plate':'eng_plate','High Temp Plate':'hot_plate'};
 
 /* gcode: string. settings: the table from projectSettings. thumbs: {plate, small, top?, pick?, noLight?} PNG bytes. */
 export async function pack3mf({gcode,settings,stats,P,colour='#B2401F',thumbs}){
+  /* a table Bambu Studio would refuse makes a file it opens as empty: stop here and say why */
+  const faults=tableFaults(settings);
+  if(faults.length)throw new Error('The printer profile is out of date (run tools/make-profile.mjs): '+faults[0]);
   const g=enc.encode(gcode),fil=FILAMENTS[P.filament],id=(settings.filament_ids||[fil.id])[0],studio=settings.version||STUDIO;
+  const slots=settings.filament_colour.length,ones=Array(slots).fill('1').join(' '),zeros=Array(slots).fill('0').join(' ');
   const model=`<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" requiredextensions="p">
  <metadata name="Application">BambuStudio-${studio}</metadata>
@@ -127,7 +132,8 @@ ${['Copyright','CreationDate','Description','Designer','DesignerCover','Designer
   </plate>
 </config>
 `;
-  const b=stats.bounds,plate=JSON.stringify({bbox_all:b.map(v=>+v.toFixed(3)),bed_type:PLATE[P.bedType]||'textured_plate',filament_colors:[colour],filament_ids:[0],first_extruder:0,
+  const b=stats.bounds,box=b.map(v=>+v.toFixed(3)),plate=JSON.stringify({bbox_all:box,
+    bbox_objects:(stats.parts||[{name:'part',bounds:b}]).map((o,i)=>({area:+((o.bounds[2]-o.bounds[0])*(o.bounds[3]-o.bounds[1])).toFixed(3),bbox:o.bounds.map(v=>+v.toFixed(3)),id:i+1,layer_height:P.layerHeight,name:o.name})),bed_type:PLATE[P.bedType]||'textured_plate',filament_colors:[colour],filament_ids:[0],first_extruder:0,
     first_layer_time:+stats.firstLayerTime.toFixed(2),is_seq_print:false,nozzle_diameter:MACHINE.nozzle,version:2});
   const rels=(pairs)=>'<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'+pairs.map(([t,i,y])=>` <Relationship Target="${t}" Id="${i}" Type="${y}"/>`).join('\n')+'\n</Relationships>';
   return zip([

@@ -9,12 +9,13 @@ import {parseSTL,analyse,place,layFlat,sampleBlock,treeOf,rayHit} from '../mesh.
 import {clampSettings,DEFAULTS,SETTINGS,FEATURES,PLAN_KEYS} from '../settings.js';
 import {sliceMesh,layerPlan} from '../engine/slice.js';
 import {prepare,projector,planLayer,F} from '../engine/plan.js';
-import {makeGcode,areaOf} from '../engine/gcode.js';
+import {makeGcode,areaOf,projectSettings} from '../engine/gcode.js';
 import {PATTERNS} from '../engine/infill.js';
 import {offset,inside,toInt,area} from '../engine/geom.js';
 import {createEngine} from '../engine/job.js';
 import {md5,crc32} from '../engine/pack3mf.js';
 import {render} from '../engine/template.js';
+import {tableFaults,fileFaults,configLine} from '../engine/studio.js';
 
 const profFile=new URL('../profiles/bambu-a1.json',import.meta.url),prof=existsSync(profFile)?JSON.parse(readFileSync(profFile)):null;
 
@@ -198,4 +199,33 @@ test('print file: through the job messages, as the page does it',{skip:!prof&&'r
   assert.deepEqual(Object.keys(ps).filter(k=>!(k in prof.settings)&&!['filament_colour','curr_bed_type'].includes(k)).slice(0,5),[],'no setting names the profile does not know');
   const info=z['Metadata/slice_info.config'].toString();assert.ok(/printer_model_id" value="N2S"/.test(info)&&/key="prediction" value="\d+"/.test(info)&&/tray_info_idx="GFA00"/.test(info),'slice info names the A1, the time and the filament');
   assert.ok(z['Metadata/plate_1.png'].subarray(1,4).toString()==='PNG');assert.ok(JSON.parse(z['Metadata/plate_1.json']).bed_type);
+  /* what Bambu Studio checks before it shows the print: without these it opens the file as empty */
+  assert.deepEqual(fileFaults(z),[],'Bambu Studio would accept the file');
+  assert.equal(ps.filament_self_index.length,ps.filament_extruder_variant.length);assert.equal(ps.filament_colour.length,1);
+  const gc=z['Metadata/plate_1.gcode'].toString();assert.match(gc.split('\n')[1],/^; BambuStudio \d\d\.\d\d\.\d\d\.\d\d$/);
+  assert.match(gc,/^; filament_start_gcode = "; filament start gcode\\n/m,'a G-code list entry is quoted, its line breaks escaped');assert.match(gc,/^; filament_settings_id = Bambu PLA Basic @BBL A1$/m);
+  assert.ok(JSON.parse(z['Metadata/plate_1.json']).bbox_objects.length===1);assert.match(z['Metadata/model_settings.config'].toString(),/key="filament_maps" value="1"/);
   await eng({t:'export',id:10,want:'gcode'});assert.ok(got.filter(m=>m.t==='file')[1].bytes.length>100000)});
+
+test('print file: the faults Bambu Studio turns a file away for are caught',{skip:!prof&&'run tools/make-profile.mjs first'},()=>{
+  const S=JSON.parse(JSON.stringify(prof.settings));assert.deepEqual(tableFaults(S),[]);
+  /* the V1.0 fault: six variant rows indexed for five filaments */
+  assert.match(tableFaults({...S,filament_self_index:['1','2','3','3','4','5'],filament_extruder_variant:Array(5).fill('Direct Drive Standard'),filament_colour:Array(5).fill('#FFFFFF')}).join('|'),/filament_extruder_variant has 5 entries, filament_self_index has 6/);
+  assert.match(tableFaults({...S,layer_height:0.2}).join('|'),/layer_height is not text/);
+  assert.match(tableFaults({...S,filament_colour:[]}).join('|'),/filament_colour is empty/);
+  assert.match(tableFaults({...S,nozzle_diameter:['0.4','0.4']}).join('|'),/extruder_type has 1 entries for 2 nozzles/);
+  /* every filament the tool offers keeps the table loadable */
+  for(const f of Object.keys(prof.filaments))assert.deepEqual(tableFaults(projectSettings(clampSettings({filament:f}),prof,'#112233')),[],f);
+  const e=s=>new TextEncoder().encode(s),ok={'_rels/.rels':e('<Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>'),
+    '3D/3dmodel.model':e('<metadata name="Application">BambuStudio-02.05.00.66</metadata>'),'Metadata/project_settings.config':e(JSON.stringify(S)),
+    'Metadata/model_settings.config':e('<plate>\n<metadata key="plater_id" value="1"/>\n<metadata key="gcode_file" value="Metadata/plate_1.gcode"/>\n</plate>'),
+    'Metadata/plate_1.gcode':e('; HEADER_BLOCK_START\n; BambuStudio 02.05.00.66\n; HEADER_BLOCK_END\n; CONFIG_BLOCK_START\n'+Array.from({length:90},(_,i)=>'; k'+i+' = 1').join('\n')+'\n; CONFIG_BLOCK_END\nG28\n')};
+  assert.deepEqual(fileFaults(ok),[]);
+  const bad=(k,v,re)=>assert.match(fileFaults({...ok,[k]:v}).join('|'),re);
+  bad('3D/3dmodel.model',e('<metadata name="Application">Slicer A1</metadata>'),/no BambuStudio Application version/);
+  bad('Metadata/plate_1.gcode',e('; CADDY slicer\n; CONFIG_BLOCK_START\n; a = 1\n; CONFIG_BLOCK_END\n'),/no "; BambuStudio" line/);
+  bad('Metadata/plate_1.gcode',undefined,/missing or empty/);
+  bad('Metadata/model_settings.config',e('<plate>\n<metadata key="plater_id" value="2"/>\n<metadata key="gcode_file" value="plate_1.gcode"/>\n</plate>'),/plater_id 2.*not under Metadata/);
+  bad('_rels/.rels',e('<Relationships/>'),/names no 3D model part/);
+  /* the settings block is written the way Bambu Studio reads it back */
+  assert.equal(configLine(['220','220']),'220,220');assert.equal(configLine(['']),'""');assert.equal(configLine(['A b','C;d']),'A b;"C;d"');assert.equal(configLine('G28\nM1'),'G28\\nM1');assert.equal(configLine(['Auto Lift']),'Auto Lift')});

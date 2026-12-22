@@ -9,11 +9,12 @@
      node tools/make-profile.mjs            download (cached in .cache/) and build
      node tools/make-profile.mjs --offline  build from .cache/ only */
 import fs from 'node:fs';import path from 'node:path';import zlib from 'node:zlib';import {fileURLToPath} from 'node:url';
+import {tableFaults} from '../engine/studio.js';
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url))),CACHE=path.join(ROOT,'.cache'),OUT=path.join(ROOT,'profiles','bambu-a1.json');
 const OFFLINE=process.argv.includes('--offline');
 const BBL='https://raw.githubusercontent.com/bambulab/BambuStudio/master/resources/profiles/';
-const BAMBOX='0.6.3',SLOTS=5;
+const BAMBOX='0.6.3';
 const MACHINE='Bambu Lab A1 0.4 nozzle',PROCESS='0.20mm Standard @BBL A1';
 const FILAMENTS={'bambu-pla-basic':'Bambu PLA Basic @BBL A1','generic-pla':'Generic PLA @BBL A1','generic-petg':'Generic PETG @BBL A1'};
 const META=new Set(['type','name','inherits','from','setting_id','instantiation','include','description','filament_id','compatible_printers','compatible_prints','url','is_custom_defined']);
@@ -56,27 +57,43 @@ let wheel;
     wheel=await get(meta.urls.find(u=>u.filename.endsWith('.whl')).url,f,true)}}
 const z=unzip(wheel),base=JSON.parse(z['bambox/profiles/base_p1s.json']().toString('utf8')),varying=JSON.parse(z['bambox/profiles/_varying_keys.json']().toString('utf8'));
 
-/* ---- merge: bambox gives every key and its shape, the A1 profiles give the values ---- */
-const pad=(a,n)=>{a=a.slice();while(a.length&&a.length<n)a.push(a[a.length-1]);return a};
+/* ---- merge: bambox gives every key, the A1 profiles give the values and the shape ----
+   The key list is a P1S project with five filaments and two nozzle variants (standard and high flow). An A1
+   job here has one filament and the A1's one variant, so every list is brought to that shape: Bambu Studio
+   refuses a file whose filament lists disagree in length (check_project_config in its PresetBundle.cpp). */
+const SLOTS=1;
+const NB=base.filament_colour.length,VB=base.printer_extruder_variant.length;
+const rep=(a,n)=>Array.from({length:n},()=>a).flat(),strs=v=>(Array.isArray(v)?v:[v]).map(String);
 const machine=await flat(MACHINE),process_=await flat(PROCESS),fil={};
 for(const [k,n] of Object.entries(FILAMENTS))fil[k]=await flat(n);
-const first=fil['bambu-pla-basic'],S={},extra={},notes=[];
+const first=fil['bambu-pla-basic'],S={},extra={},notes=[],given=new Set();
 for(const [k,v] of Object.entries(base))S[k]=varying.includes(k)&&!Array.isArray(v)?Array(SLOTS).fill(v):v;
 const lay=(src,perFilament)=>{for(const [k,v] of Object.entries(src)){
   if(k[0]==='_')continue;
   const b=S[k];
   /* newer than the key list: kept aside for the G-code templates, left out of the settings table */
   if(b===undefined){extra[k]=v;notes.push('new key '+k);continue}
-  if(Array.isArray(b))S[k]=Array.isArray(v)?(v.length>=b.length||!b.length?v:pad(v,perFilament?SLOTS:b.length)):Array(Math.max(b.length,1)).fill(String(v));
+  given.add(k);
+  /* a list keeps the length its own profile gives it; a filament's list is repeated for each filament */
+  if(Array.isArray(b))S[k]=perFilament?rep(strs(v),SLOTS):strs(v);
   else S[k]=Array.isArray(v)?String(v[0]??''):String(v)}};
 lay(process_,false);lay(first,true);lay(machine,false);
+/* lists no A1 profile gives still have the reference project's shape */
+for(const [k,b] of Object.entries(base)){
+  if(!Array.isArray(b)||given.has(k))continue;
+  if(k==='filament_self_index')S[k]=Array.from({length:SLOTS},(_,i)=>String(i+1));
+  else if(k==='nozzle_type'&&b.length===VB)S[k]=b.slice(0,S.printer_extruder_variant.length);
+  else if(b.length===NB*NB)S[k]=Array.from({length:SLOTS*SLOTS},(_,i)=>b[Math.floor(i/SLOTS)%NB*NB+i%SLOTS%NB]);
+  else if(b.length===2*NB)S[k]=rep(b.slice(0,2),SLOTS);
+  else if(b.length===NB)S[k]=Array.from({length:SLOTS},(_,i)=>b[i%NB])}
 Object.assign(S,{name:'project_settings',from:'project',printer_settings_id:MACHINE,print_settings_id:PROCESS,
   filament_settings_id:Array(SLOTS).fill(first._name),filament_ids:Array(SLOTS).fill(first._fid),
   print_compatible_printers:process_._compatible||[MACHINE],curr_bed_type:'Textured PEI Plate'});
 /* Keys Bambu Connect wants that a profile dump can lack. */
 for(const [k,v] of Object.entries({bbl_use_printhost:'1',default_bed_type:'',filament_retract_lift_above:['0'],filament_retract_lift_below:['0'],filament_retract_lift_enforce:[''],
   host_type:'octoprint',pellet_flow_coefficient:'0',pellet_modded_printer:'0',printhost_authorization_type:'key',printhost_ssl_ignore_revoke:'0',thumbnails_format:'BTT_TFT'}))if(!(k in S))S[k]=v;
-for(const k of Object.keys(S))if(Array.isArray(S[k])&&S[k].length&&S[k].length<SLOTS&&Array.isArray(base[k])&&base[k].length===SLOTS)S[k]=pad(S[k],SLOTS);
+const faults=tableFaults(S);
+if(faults.length){console.error('the settings table would be refused by Bambu Studio:\n  '+faults.join('\n  '));process.exit(1)}
 
 const model=await load('Bambu Lab A1');
 const out={
@@ -84,7 +101,7 @@ const out={
   built:new Date().toISOString().slice(0,10),machine:MACHINE,process:PROCESS,modelId:model.model_id,studio:S.version,
   gcode:{start:S.machine_start_gcode,end:S.machine_end_gcode,layerChange:S.layer_change_gcode,timelapse:S.time_lapse_gcode},
   filaments:Object.fromEntries(Object.entries(fil).map(([k,f])=>[k,{name:f._name,id:f._fid,setting:f._setting,
-    values:Object.fromEntries(Object.entries(f).filter(([q])=>q[0]!=='_').map(([q,v])=>[q,Array.isArray(v)?v[0]:v]))}])),
+    values:Object.fromEntries(Object.entries(f).filter(([q])=>q[0]!=='_'))}])),
   settings:S,extra};
 fs.writeFileSync(OUT,JSON.stringify(out));
 console.log('wrote',path.relative(ROOT,OUT),(fs.statSync(OUT).size/1024).toFixed(0)+' KB,',Object.keys(S).length,'settings,',notes.length,'newer keys kept aside');
