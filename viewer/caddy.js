@@ -10,7 +10,7 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 export {THREE};
-export const VERSION='1.6.0';
+export const VERSION='1.7.0';
 /* Self-update. Pages import caddy3d@1, and browsers may keep that copy for up to 7 days. When loaded from that URL,
    ask the CDN for viewer/version.js (tiny, never browser-cached) and, if a newer 1.x exists, mount with that exact version. */
 const CDN='https://cdn.jsdelivr.net/npm/caddy3d@',ALIAS=import.meta.url.startsWith(CDN+'1/');
@@ -290,6 +290,26 @@ dl.p dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .prm input[type=range]{width:100%;height:30px;margin:0;accent-color:var(--ink)}
 .prm .ptx,.prm .psel{grid-column:1/-1;width:100%;height:32px;border:var(--hair);border-radius:0;background:transparent;color:var(--ink);font:inherit;font-size:15px;padding:0 7px;box-sizing:border-box}
 .prm .ptx:focus,.prm .psel:focus{outline:none;border-color:var(--ink)}
+.opt{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px}
+.opt button,.pbtn{min-height:30px;padding:4px 10px;border:var(--hair);border-radius:0;background:transparent;color:var(--ink);font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-align:left}
+.opt button:hover,.pbtn:hover{border-color:var(--ink)}
+.opt button[aria-pressed=true],.pbtn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.opt .sw{width:9px;height:9px}
+.gt{display:flex;width:100%;align-items:center;gap:8px;background:none;border:0;border-top:var(--hair);padding:12px 0 10px;font:inherit;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--mute);cursor:pointer;text-align:left}
+.gt::after{content:'';flex:none;width:6px;height:6px;border-right:1.2px solid var(--mute);border-bottom:1.2px solid var(--mute);transform:rotate(-45deg);margin:0 3px 0 auto;transition:transform .15s}
+.gt[aria-expanded=true]::after{transform:rotate(45deg)}
+.gb{padding-top:4px}
+.pre{display:flex;flex-wrap:wrap;gap:4px}
+.pre>span{display:inline-flex}
+.pre .x{padding:4px 9px;margin-left:-1px}
+.ph{display:block;color:var(--mute);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;margin:12px 0 6px}
+.prow{display:flex;gap:6px;margin-top:12px}
+.prow .ptx{flex:1;min-width:0;height:32px;border:var(--hair);border-radius:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;padding:0 7px}
+.prow .ptx:focus{outline:none;border-color:var(--ink)}
+.trow{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:var(--hair)}
+.trow span{flex:1;min-width:0;font-size:12.5px}.trow small{display:block;color:var(--mute);font-size:11px}
+#ptr{margin-top:10px}
+.prow[hidden],.blk[hidden]{display:none}
 .num{display:flex;align-items:center;border:var(--hair);height:32px}
 .num input{width:100%;border:0;background:transparent;padding:0 0 0 7px;font-size:15px;text-align:right;font-variant-numeric:tabular-nums}
 .num i{font-style:normal;color:var(--mute);font-size:11px;padding:0 7px 0 4px}
@@ -316,6 +336,11 @@ details[open]>summary::after{transform:rotate(45deg)}
 </style>
 <aside class="side" id="side"><div class="grip" id="grip" role="separator" aria-orientation="vertical" aria-label="Resize details panel" tabindex="0"></div>
   <section class="blk"><div class="tb" id="tb"></div><div id="tbmore"></div></section>
+  <section class="blk" id="cfgblk" hidden><h2>Configuration</h2><div id="cfg"></div></section>
+  <section class="blk" id="preblk"><h2>Presets</h2><div id="pre"></div>
+    <div class="prow" id="pover" hidden><button type="button" class="pbtn" id="pupd" style="flex:1;justify-content:center"></button></div>
+    <div class="prow"><input class="ptx" id="pname" type="text" placeholder="New preset name" aria-label="New preset name" maxlength="60" autocomplete="off"><button type="button" class="pbtn" id="psave">Save as new</button></div>
+    <p class="m" id="pmsg" aria-live="polite"></p><div id="ptr"></div></section>
   <section class="blk"><h2>Selection</h2><div id="selbox"></div></section>
 </aside>
 </div>
@@ -341,7 +366,8 @@ const ISO='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="c
 const CHEV='<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3.5 2 6.5 5 3.5 8"/></svg>';
 
 /* ---------- parameters ---------- */
-const P={};for(const c of MODEL.components){P[c.id]={};for(const p of c.params)P[c.id][p.key]=p.value}
+const isPrm=p=>!!p&&p.key!=null;
+const P={};for(const c of MODEL.components){c.params=c.params||[];P[c.id]={};for(const p of c.params)if(isPrm(p))P[c.id][p.key]=p.value}
 
 /* ---------- renderer, scene, camera ---------- */
 const view=$('view');
@@ -517,7 +543,7 @@ function refit(){
   TU.org.value.copy(MC);fitSun();csDirty=true;
   applySection();redraw()
 }
-function rebuild(changed){build(changed);refit()}
+function rebuild(changed){build(changed);refit();pDirty()}
 /* build the pick/cut trees of big parts in idle time, so the first hover or section is instant */
 let warmQ=0;function warm(){if(warmQ)return;warmQ=setTimeout(()=>{warmQ=0;const c=comps.find(c=>!c.tree&&c.geo.attributes.position);if(c){treeFor(c);warm()}},30)}
 
@@ -630,27 +656,129 @@ function propsHTML(pr,extra){
 document.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('pm'))propsOpen=e.target.open},true);
 /* Parameter controls. Default: slider + number {key,label,min,max,step,value,unit}.
    type:'text' {key,label,type:'text',value:'…',max:80}: a typed string (P holds the string).
-   type:'select' {key,label,type:'select',options:['a','b'] or [{value,label}],value}: a list (P holds the option's value). */
-const prmOpts=p=>(p.options||[]).map(o=>o!==null&&typeof o==='object'?{value:o.value,label:o.label!=null?String(o.label):String(o.value)}:{value:o,label:String(o)});
-function prmHTML(c,p){const v=P[c.id][p.key],lab=`<label for="p_${p.key}">${esc(p.label)}</label>`;
+   type:'select' {key,label,type:'select',options:['a','b'] or [{value,label}],value}: a list (P holds the option's value).
+   type:'choice' same options as select, shown as buttons (an option may add color:'#hex' for a swatch).
+   Any param: show:P=>bool hides it unless true; label may be a function of P; config:true puts it in the
+   Configuration block at the top of the panel (always visible, e.g. "Made in", "Design").
+   {g:'Heading'} in a params list starts a folding group (the first group starts open, open:true/false overrides). */
+const prmOpts=p=>(p.options||[]).map(o=>o!==null&&typeof o==='object'?{value:o.value,label:o.label!=null?String(o.label):String(o.value),color:o.color}:{value:o,label:String(o)});
+const prmLab=p=>{try{return typeof p.label==='function'?String(p.label(P)):String(p.label!=null?p.label:p.key)}catch(_){return String(p.key)}};
+const prmShown=p=>{try{return !p.show||!!p.show(P)}catch(_){return true}};
+/* a stored value made safe for this param, or undefined */
+function prmClean(pr,v){if(pr.type==='text')return typeof v==='string'?v.slice(0,pr.max||80):undefined;
+  if(pr.type==='select'||pr.type==='choice'){const o=prmOpts(pr).find(o=>String(o.value)===String(v));return o?o.value:undefined}
+  if(v===null||v===''||typeof v==='boolean')return undefined;const n=+v;return isFinite(n)?Math.min(pr.max,Math.max(pr.min,n)):undefined}
+const hasShow=MODEL.components.some(c=>c.params.some(p=>p.show||typeof p.label==='function'));
+function prmHTML(c,p){const v=P[c.id][p.key],L=prmLab(p),lab=`<label for="p_${p.key}">${esc(L)}</label>`;
   if(p.type==='text')return `<div class="prm">${lab}<input class="ptx" type="text" id="p_${p.key}" data-k="${p.key}" maxlength="${p.max||80}" value="${esc(v)}" spellcheck="false" autocomplete="off"></div>`;
   if(p.type==='select')return `<div class="prm">${lab}<select class="psel" id="p_${p.key}" data-k="${p.key}">${prmOpts(p).map(o=>`<option value="${esc(o.value)}"${String(o.value)===String(v)?' selected':''}>${esc(o.label)}</option>`).join('')}</select></div>`;
-  return `<div class="prm">${lab}<input type="range" id="p_${p.key}" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"><span class="num"><input type="number" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}" aria-label="${esc(p.label)}"><i>${esc(p.unit||'')}</i></span></div>`}
+  if(p.type==='choice')return `<div class="prm"><label>${esc(L)}</label><div class="opt" role="group" aria-label="${esc(L)}">${prmOpts(p).map(o=>`<button type="button" data-k="${p.key}" data-v="${esc(o.value)}" aria-pressed="${String(o.value)===String(v)}">${o.color?`<span class="sw" style="background:${esc(o.color)}"></span>`:''}${esc(o.label)}</button>`).join('')}</div></div>`;
+  return `<div class="prm">${lab}<input type="range" id="p_${p.key}" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"><span class="num"><input type="number" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}" aria-label="${esc(L)}"><i>${esc(p.unit||'')}</i></span></div>`}
+/* folding groups: open/closed is remembered per model in this browser */
+const GKEY='caddy.groups.'+(MODEL.name||'model');let GP=null;
+const gpGet=k=>{if(!GP){try{GP=JSON.parse(localStorage.getItem(GKEY)||'{}')||{}}catch(_){GP={}}}return k in GP?GP[k]:null};
+const panelPrms=c=>c.params.some(p=>isPrm(p)&&!p.config);
+function paramsHTML(c,cfg){const ps=c.params;let out='',open=false,first=true;
+  for(let i=0;i<ps.length;i++){const p=ps[i];
+    if(p&&p.g!=null){if(open){out+='</div>';open=false}if(cfg)continue;
+      let any=false;for(let j=i+1;j<ps.length&&!(ps[j]&&ps[j].g!=null);j++)if(isPrm(ps[j])&&!ps[j].config&&prmShown(ps[j]))any=true;
+      if(!any||!prmShown(p))continue;
+      const k=c.id+':'+p.g,st=gpGet(k),on=st==null?(p.open!=null?!!p.open:first):st;first=false;
+      out+=`<button type="button" class="gt" data-grp="${esc(k)}" aria-expanded="${on}">${esc(p.g)}</button><div class="gb"${on?'':' hidden'}>`;open=true;continue}
+    if(!isPrm(p)||!!p.config!==!!cfg||!prmShown(p))continue;
+    out+=prmHTML(c,p)}
+  if(open)out+='</div>';return out}
+function bindPrms(el,c){
+  el.querySelectorAll('[data-grp]').forEach(b=>b.addEventListener('click',()=>{const on=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',String(on));b.nextElementSibling.hidden=!on;gpGet('');GP[b.dataset.grp]=on;try{localStorage.setItem(GKEY,JSON.stringify(GP))}catch(_){}}));
+  el.querySelectorAll('[data-k]').forEach(inp=>{const p=c.params.find(p=>p.key===inp.dataset.k);if(!p)return;
+    const set=(v,full)=>{P[c.id][p.key]=v;rebuild(c.id+'.'+p.key);if(full)refreshPrms();else renderPanelProps()};
+    if(p.type==='text'){let tm=0;inp.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(()=>{const v=inp.value.slice(0,p.max||80);if(v===P[c.id][p.key])return;set(v,false)},250)});return}
+    if(p.type==='select'){inp.addEventListener('change',()=>{const o=prmOpts(p).find(o=>String(o.value)===inp.value);if(o)set(o.value,true)});return}
+    if(p.type==='choice'){inp.addEventListener('click',()=>{const o=prmOpts(p).find(o=>String(o.value)===inp.dataset.v);if(!o||String(o.value)===String(P[c.id][p.key]))return;set(o.value,true)});return}
+    inp.addEventListener(inp.type==='range'?'input':'change',e=>{
+      const v=Math.min(p.max,Math.max(p.min,+e.target.value||p.min));P[c.id][p.key]=v;
+      el.querySelectorAll(`[data-k="${p.key}"]`).forEach(o=>{if(o!==e.target||o.type==='number')o.value=v});rebuild(c.id+'.'+p.key);
+      if(inp.type!=='range'&&hasShow)refreshPrms();else renderPanelProps()});
+    /* conditions and labels can depend on a slider: redraw the lists when it is let go, not while it moves */
+    if(inp.type==='range'&&hasShow)inp.addEventListener('change',()=>refreshPrms())})}
 function renderPanel(){
   const el=$('selbox');
   if(!sel){el.innerHTML=`<div class="who"><h3>Assembly</h3><span>${comps.filter(c=>c.show).length} parts</span></div><div id="pp"></div><p class="m">Click a part, or a name at the top left.</p>`}
   else{const c=sel.spec,n=sel.comps.length;
     const sub=c?(c.material||'')+(n>1?` · ${n} parts`:''):`${n} parts`;
     el.innerHTML=`<div class="who"><span class="sw" style="background:${swc(sel.comps[0])}"></span><h3>${esc(sel.name)}</h3><span>${esc(sub)}</span></div><div id="pp"></div>`+
-    (c&&c.params.length?`<div class="prms">${sel.shared?`<p class="m" style="margin:0 0 12px">Shared by all ${c.count} ${esc((c.item||c.name).toLowerCase())}s.</p>`:''}${c.params.map(p=>prmHTML(c,p)).join('')}</div>`:c?'<p class="m">No adjustable parameters for this part.</p>':'<p class="m">Mixed parts. Select one to adjust it.</p>');
-    el.querySelectorAll('[data-k]').forEach(inp=>{const p=c.params.find(p=>p.key===inp.dataset.k);
-      if(p.type==='text'){let tm=0;inp.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(()=>{const v=inp.value.slice(0,p.max||80);if(v===P[c.id][p.key])return;P[c.id][p.key]=v;rebuild(c.id+'.'+p.key);renderPanelProps()},250)});return}
-      if(p.type==='select'){inp.addEventListener('change',()=>{const o=prmOpts(p).find(o=>String(o.value)===inp.value);if(!o)return;P[c.id][p.key]=o.value;rebuild(c.id+'.'+p.key);renderPanelProps()});return}
-      inp.addEventListener(inp.type==='range'?'input':'change',e=>{
-      const v=Math.min(p.max,Math.max(p.min,+e.target.value||p.min));P[c.id][p.key]=v;
-      el.querySelectorAll(`[data-k="${p.key}"]`).forEach(o=>{if(o!==e.target||o.type==='number')o.value=v});rebuild(c.id+'.'+p.key);renderPanelProps()})})}
+    (c&&panelPrms(c)?`<div class="prms">${sel.shared?`<p class="m" style="margin:0 0 12px">Shared by all ${c.count} ${esc((c.item||c.name).toLowerCase())}s.</p>`:''}${paramsHTML(c,false)}</div>`:c?'<p class="m">No adjustable parameters for this part.</p>':'<p class="m">Mixed parts. Select one to adjust it.</p>');
+    if(c)bindPrms(el,c)}
   renderPanelProps()
 }
+/* Configuration block: params marked config:true, always shown above the selection */
+const CFG=MODEL.components.filter(c=>c.params.some(p=>isPrm(p)&&p.config));
+function renderConfig(){if(!CFG.length)return;$('cfgblk').hidden=false;const el=$('cfg');
+  el.innerHTML=CFG.map((c,i)=>`<div data-cc="${i}">${paramsHTML(c,true)}</div>`).join('');
+  el.querySelectorAll('[data-cc]').forEach(d=>bindPrms(d,CFG[+d.dataset.cc]))}
+function refreshPrms(){renderConfig();renderPanel()}
+
+/* ---------- presets ----------
+   MODEL.presets:[{name,note,params:{compId:{key:value}}}] are the model's own designs (missing keys use the defaults).
+   Saved presets: "Save as new" stores the current parameters under a name; click to load; "Save over" appears once
+   a loaded preset is changed; × deletes. Nothing is thrown away: deleted and saved-over versions go to the Deleted
+   list with Restore, and every delete or save over can be undone. On a Claude artifact with {db:{}} saved presets live
+   on the artifact (collection "presets", shared by every browser, readable by Claude); elsewhere in this browser. */
+const PRE=(Array.isArray(MODEL.presets)?MODEL.presets:[]).filter(p=>p&&p.name);
+const PKEY='caddy.presets.'+(MODEL.name||'model');
+const PS={list:[],active:'',snap:'',mod:false,undo:null,trash:false,db:null};
+try{PS.list=(JSON.parse(localStorage.getItem(PKEY)||'[]')||[]).filter(x=>x&&x.id&&x.params)}catch(_){PS.list=[]}
+const pState=()=>JSON.stringify(P);
+const pMod=()=>!!(PS.active&&PS.snap&&pState()!==PS.snap);
+const pid=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function presetP(src){const Q={};for(const c of MODEL.components){Q[c.id]={};const s=src&&src[c.id];
+  for(const p of c.params)if(isPrm(p)){let v=s&&p.key in s?prmClean(p,s[p.key]):undefined;Q[c.id][p.key]=v===undefined?p.value:v}}return Q}
+function pName(k){if(!k)return '';if(k.startsWith('b:'))return k.slice(2);const x=PS.list.find(x=>'u:'+x.id===k);return x?x.name:''}
+function pSave(...xs){if(PS.db){for(const x of xs)PS.db.doc('presets/'+x.id).set(x).catch(e=>flP('Could not save to the model: '+(e&&e.message||e)));return true}
+  try{localStorage.setItem(PKEY,JSON.stringify(PS.list));return true}catch(_){flP('This browser blocked saving.');return false}}
+function pDrop(x){const i=PS.list.indexOf(x);if(i>=0)PS.list.splice(i,1);if(PS.db)PS.db.doc('presets/'+x.id).delete().catch(()=>{});else pSave()}
+const flP=t=>{PS.undo=null;$('pmsg').textContent=t};
+function offerUndo(t,fn){PS.undo=fn;$('pmsg').innerHTML=`${esc(t)} <button type="button" class="pbtn" id="pundo" style="margin-left:6px">Undo</button>`}
+const dshort=t=>t?new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short'}):'';
+function renderPresets(){const mod=PS.mod=pMod();
+  const btn=(key,name,title,del)=>`<span><button type="button" class="pbtn${PS.active===key?' on':''}" data-pre="${esc(key)}"${title?` title="${esc(title)}"`:''}>${esc(name)}${PS.active===key&&mod?' •':''}</button>${del?`<button type="button" class="pbtn x" data-pdel="${esc(del)}" title="Delete (you can restore it)" aria-label="Delete ${esc(name)}">×</button>`:''}</span>`;
+  const live=PS.list.filter(x=>!x.deleted).sort((a,b)=>(a.created||0)-(b.created||0)),dead=PS.list.filter(x=>x.deleted).sort((a,b)=>b.deleted-a.deleted);
+  $('pre').innerHTML=(PRE.length?`<div class="pre">${PRE.map(p=>btn('b:'+p.name,p.name,p.note,null)).join('')}</div>`:'')+
+    (live.length?`${PRE.length?'<small class="ph">Saved</small>':''}<div class="pre">${live.map(x=>btn('u:'+x.id,x.name,'',x.id)).join('')}</div>`:PRE.length?'':'<p class="m" style="margin:0">No saved presets yet.</p>');
+  const u=PS.active.startsWith('u:')&&live.find(x=>'u:'+x.id===PS.active);
+  $('pover').hidden=!(mod&&u);if(mod&&u)$('pupd').textContent=`Save over “${u.name}”`;
+  if(!dead.length)PS.trash=false;
+  $('ptr').innerHTML=dead.length?`<button type="button" class="pbtn" id="ptrash" aria-expanded="${PS.trash}">${PS.trash?'Hide':'Show'} deleted (${dead.length})</button>`+
+    (PS.trash?`<div style="margin-top:8px">${dead.map(x=>`<div class="trow"><span><b>${esc(x.name)}</b><small>${esc(x.why||'deleted')} · ${dshort(x.deleted)}</small></span><button type="button" class="pbtn" data-prest="${esc(x.id)}">Restore</button></div>`).join('')}</div>`:''):''}
+function pDirty(){if(typeof PS==='undefined')return;if(pMod()!==PS.mod)renderPresets()}
+function loadPreset(k){let src=null;if(k.startsWith('b:')){const b=PRE.find(p=>'b:'+p.name===k);src=b&&b.params}else{const x=PS.list.find(x=>'u:'+x.id===k);src=x&&x.params}
+  if(!src&&!k.startsWith('b:'))return;const Q=presetP(src||{});for(const id in Q)Object.assign(P[id],Q[id]);
+  PS.active=k;PS.snap=pState();rebuild();refreshPrms();renderTree();renderPresets()}
+const pUnique=n=>{let m=n,i=2;while(PS.list.some(x=>!x.deleted&&x.name===m)||PRE.some(p=>p.name===m))m=`${n} ${i++}`;return m};
+$('pre').addEventListener('click',e=>{const d=e.target.closest('[data-pdel]');
+  if(d){const x=PS.list.find(x=>x.id===d.dataset.pdel);if(!x)return;x.deleted=Date.now();x.why='deleted';if(PS.active==='u:'+x.id){PS.active='';PS.snap=''}pSave(x);renderPresets();
+    offerUndo(`“${x.name}” deleted.`,()=>{x.deleted=0;x.why='';x.name=pUnique(x.name);pSave(x);renderPresets();flP(`“${x.name}” is back.`)});return}
+  const b=e.target.closest('[data-pre]');if(!b)return;flP('');loadPreset(b.dataset.pre)});
+$('pmsg').addEventListener('click',e=>{if(!e.target.closest('#pundo')||!PS.undo)return;const f=PS.undo;PS.undo=null;f()});
+$('pupd').addEventListener('click',()=>{const x=PS.active.startsWith('u:')&&PS.list.find(x=>'u:'+x.id===PS.active&&!x.deleted);if(!x)return;
+  const old={id:pid(),name:x.name,params:x.params,ver:x.ver||'',created:x.created||Date.now(),deleted:Date.now(),why:'replaced by Save over'},prev=x.params;
+  PS.list.push(old);x.params=JSON.parse(pState());x.ver=LAST?LAST.v:'';x.updated=Date.now();pSave(x,old);PS.snap=pState();renderPresets();
+  offerUndo(`Saved over “${x.name}”.`,()=>{x.params=prev;pSave(x);pDrop(old);PS.snap=JSON.stringify(presetP(prev));renderPresets();flP(`“${x.name}” is back to how it was. Your current settings are still on screen.`)})});
+$('psave').addEventListener('click',()=>{const n=$('pname').value.trim();if(!n){flP('Type a name for the new preset first.');$('pname').focus();return}
+  if(PS.list.some(x=>!x.deleted&&x.name===n)||PRE.some(p=>p.name===n)){flP(`A preset called “${n}” already exists. Pick another name, or open it and use Save over.`);$('pname').focus();return}
+  const x={id:pid(),name:n,params:JSON.parse(pState()),ver:LAST?LAST.v:'',created:Date.now(),deleted:0,why:''};PS.list.push(x);
+  if(pSave(x))flP(`Saved “${n}”.`);PS.active='u:'+x.id;PS.snap=pState();$('pname').value='';renderPresets()});
+$('pname').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('psave').click()}});
+$('ptr').addEventListener('click',e=>{if(e.target.closest('#ptrash')){PS.trash=!PS.trash;renderPresets();return}
+  const b=e.target.closest('[data-prest]');if(!b)return;const x=PS.list.find(x=>x.id===b.dataset.prest);if(!x)return;x.deleted=0;x.why='';x.name=pUnique(x.name);pSave(x);renderPresets();flP(`“${x.name}” restored.`)});
+/* saved presets move onto the artifact the first time it is reachable */
+function presetsLive(db){let first=true;
+  db.collection('presets').onSnapshot(async q=>{if(first&&q.metadata&&q.metadata.fromCache&&!q.docs.length)return;
+    const was=!!PS.db;PS.db=db;
+    if(first){first=false;const have=new Set(q.docs.map(d=>d.id)),pend=PS.list.filter(x=>!have.has(x.id));
+      if(pend.length){for(const x of pend)await db.doc('presets/'+x.id).set(x).catch(()=>{});}
+      try{localStorage.removeItem(PKEY)}catch(_){}if(pend.length)return}
+    PS.list=q.docs.map(d=>({...d.data(),id:d.id})).filter(x=>x.params);renderPresets();},()=>{})}
 function renderPanelProps(){
   const pp=$('pp');if(!pp)return;
   if(sel){let a=0;if(secOn)for(const c of sel.comps)a+=areaOf(c);pp.innerHTML=propsHTML(combine(sel.comps),secOn?`<dt>Section area</dt><dd>${fmt(a,1)} mm²</dd>`:'')}
@@ -835,18 +963,19 @@ function syncMsg(t){flMsg(t)}
 async function syncPut(it){if(!SY.live)return;try{const shot=await upl(it.shot),imgs=[];for(const u of it.imgs)imgs.push(await upl(u));it.shot=shot;it.imgs=imgs;
     const d={...it};delete d.poly;delete d.at;delete d.n;await SY.db.doc('notes/'+it.id).set(d)}catch(e){syncMsg('Could not save to the model: '+(e&&e.message||e))}}
 async function syncDel(it){if(!SY.live||!it||!it.id)return;try{await SY.db.doc('notes/'+it.id).delete();if(SY.as)for(const u of [it.shot,...(it.imgs||[])])if(typeof u==='string'&&u.startsWith('/_blob/'))await SY.as.delete(u.slice(7)).catch(()=>{})}catch(e){syncMsg('Could not delete: '+(e&&e.message||e))}}
-function viewState(){return {ver:LAST?LAST.v:'',params:JSON.parse(JSON.stringify(P)),render:RM,section:secOn?{id:secOn.id,offset:+secOff.toFixed(3),flip:secFlip}:null,hidden:comps.map((c,i)=>c.show?-1:i).filter(i=>i>=0),hiddenParts:comps.filter(c=>!c.show).map(c=>c.name)}}
+function viewState(){return {ver:LAST?LAST.v:'',params:JSON.parse(JSON.stringify(P)),preset:PS.active,presetName:pName(PS.active),presetChanged:pMod(),render:RM,section:secOn?{id:secOn.id,offset:+secOff.toFixed(3),flip:secFlip}:null,hidden:comps.map((c,i)=>c.show?-1:i).filter(i=>i>=0),hiddenParts:comps.filter(c=>!c.show).map(c=>c.name)}}
 function applyState(st){if(!st)return;const same=st.ver===(LAST?LAST.v:'');
-  if(same&&st.params)for(const id in st.params)if(P[id])for(const k in st.params[id]){const c=MODEL.components.find(c=>c.id===id),pr=c&&c.params.find(p=>p.key===k);if(pr){const sv=st.params[id][k];if(pr.type==='text'){if(typeof sv==='string')P[id][k]=sv.slice(0,pr.max||80)}else if(pr.type==='select'){const o=prmOpts(pr).find(o=>String(o.value)===String(sv));if(o)P[id][k]=o.value}else P[id][k]=Math.min(pr.max,Math.max(pr.min,+sv))}}
+  if(same&&st.params)for(const id in st.params)if(P[id])for(const k in st.params[id]){const c=MODEL.components.find(c=>c.id===id),pr=c&&c.params.find(p=>isPrm(p)&&p.key===k);if(pr){const v=prmClean(pr,st.params[id][k]);if(v!==undefined)P[id][k]=v}}
+  if(same&&st.preset&&typeof st.preset==='string'){const k=st.preset.startsWith('b:')||st.preset.startsWith('u:')?st.preset:'';if(k){PS.active=k;PS.snap=st.presetChanged?'~':pState()}}
   if(same)rebuild();
   if(st.render!=null)setRender(+st.render);
   if(same&&Array.isArray(st.hidden)){for(const i of st.hidden)if(comps[i])setShow(comps[i],false);afterShow()}
   const sc=st.section&&SECS.find(s=>s.id===st.section.id);if(sc){setSection(sc);secOff=+st.section.offset||0;secFlip=!!st.section.flip;applySection();renderSecCtl()}
-  SY.stateKey=JSON.stringify(viewState());renderPanel()}
+  SY.stateKey=JSON.stringify(viewState());refreshPrms();renderPresets()}
 function stateTick(){if(!SY.live)return;const st=viewState(),k=JSON.stringify(st);if(k===SY.stateKey)return;SY.stateKey=k;
   SY.db.doc('state/view').set({...st,camera:camInfo(),model:MODEL.name,updated:Date.now()}).catch(()=>{})}
 async function syncStart(){const C=window.claude;if(!C||!C.use)return;let db=null;try{db=await C.use('db')}catch(_){}if(!db)return;
-  SY.db=db;try{SY.as=await C.use('assets')}catch(_){}
+  SY.db=db;try{SY.as=await C.use('assets')}catch(_){}presetsLive(db);
   try{const s=await db.doc('state/view').get();if(s.exists)applyState(s.data())}catch(_){}
   let first=true;
   db.collection('notes').orderBy('created').onSnapshot(async q=>{if(first&&q.metadata&&q.metadata.fromCache&&!q.docs.length)return;
@@ -998,7 +1127,7 @@ $('pins').addEventListener('click',e=>{const b=e.target.closest('[data-pin]');if
 fbBadge();
 
 /* ---------- start ---------- */
-rebuild();renderSecs();select(null);retheme();setRender(RM);
+rebuild();renderSecs();renderConfig();renderPresets();select(null);retheme();setRender(RM);
 cam.position.copy(MC).add(new V3(1,0.8,1.15).normalize().multiplyScalar(fitDist()));cam.lookAt(MC);
 $('load').remove();redraw();
 syncStart();
