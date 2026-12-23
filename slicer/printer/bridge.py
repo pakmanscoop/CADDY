@@ -16,9 +16,12 @@ Lines in:
    "plate":"textured_plate","ams":null}          ams: null = the spool holder, 0 to 3 = that AMS slot
   {"op":"cmd","command":"pause" | "resume" | "stop"}
   {"op":"gcode","line":"G28\\n"}
+  {"op":"find"}                      listen for printers saying who they are ("seconds", "ports" and "ask" may be given)
   {"op":"pushall"}   {"op":"quit"}
 Lines out:
-  {"ev":"hello","version":1}
+  {"ev":"hello","version":2}
+  {"ev":"found","host":"192.168.1.50","serial":"0309...","model":"A1","name":"...","mode":"lan" | "cloud"}
+  {"ev":"find","n":1}                the search is over: n printers were heard
   {"ev":"link","up":true}            {"ev":"link","up":false,"why":"..."}
   {"ev":"report","print":{...}}      the printer's status, as it sends it (the A1 sends changes only)
   {"ev":"upload","k":0.42}           {"ev":"uploaded","name":"..."}
@@ -28,6 +31,8 @@ The access code is never written to stdout, stderr or disk.
 import ftplib
 import json
 import os
+import re
+import select
 import socket
 import ssl
 import sys
@@ -239,6 +244,96 @@ def upload(host, port, code, path, name, progress):
             f.close()
 
 
+# ---------------------------------------------------------------- finding printers on the network
+
+KIND = "urn:bambulab-com:device:3dprinter:1"
+MODELS = {"N2S": "A1", "N1": "A1 mini", "C11": "P1P", "C12": "P1S", "C13": "X1E", "BL-P001": "X1 Carbon", "BL-P002": "X1",
+          "3DPrinter-X1-Carbon": "X1 Carbon", "3DPrinter-X1": "X1", "O1D": "H2D"}
+ASK = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 3\r\nST: " + KIND + "\r\n\r\n").encode()
+
+
+def plain(text, most=48):
+    """Text from the network, made safe to show: printable characters only, and not too many."""
+    return "".join(c for c in str(text) if c.isprintable())[:most].strip()
+
+
+def notice(data, sender):
+    """One announcement -> {"host", "serial", "model", "name", "mode"}, or None if it is not a Bambu printer's.
+    A printer says who it is every few seconds in an SSDP-style NOTIFY sent to UDP ports 2021 and 1990, and
+    answers an M-SEARCH in the same words. The address is taken from where the packet came from, not from
+    what the packet says, so an announcement cannot point the page at another machine."""
+    lines = data[:2048].decode("utf-8", "replace").replace("\r", "").split("\n")
+    if not (lines[0].startswith("NOTIFY ") or lines[0].startswith("HTTP/1.1 200")):
+        return None
+    head = {}
+    for line in lines[1:]:
+        key, colon, value = line.partition(":")
+        if colon:
+            head[key.strip().lower()] = value.strip()
+    if KIND not in (head.get("nt"), head.get("st")):
+        return None
+    serial = head.get("usn", "")
+    if not re.fullmatch(r"[0-9A-Za-z]{8,32}", serial):
+        return None
+    code = plain(head.get("devmodel.bambu.com", ""), 24)
+    mode = head.get("devconnect.bambu.com", "").lower()
+    return {"host": sender, "serial": serial, "model": MODELS.get(code, code), "name": plain(head.get("devname.bambu.com", "")),
+            "mode": mode if mode in ("lan", "cloud") else ""}
+
+
+def find(seconds, ports, ask, found):
+    """Listen on the UDP ports for `seconds`, asking once as well when `ask` is set. Calls found() for each
+    printer heard, once, and returns how many there were. Ports already open in Bambu Studio are shared."""
+    socks = []
+    for port in ports:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            if hasattr(socket, "SO_REUSEPORT"):
+                try:
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+                except OSError:
+                    pass
+            s.bind(("", port))
+            try:
+                s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton("239.255.255.250") + socket.inet_aton("0.0.0.0"))
+            except OSError:
+                pass
+            socks.append(s)
+        except OSError:
+            s.close()
+    if ask:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.bind(("", 0))
+            s.sendto(ASK, ("239.255.255.250", 1990))
+            socks.append(s)
+        except OSError:
+            s.close()
+    if not socks:
+        raise OSError("could not listen for printers on this computer")
+    seen, end = set(), time.time() + seconds
+    try:
+        while True:
+            left = end - time.time()
+            if left <= 0:
+                break
+            ready, _, _ = select.select(socks, [], [], min(left, 0.5))
+            for s in ready:
+                try:
+                    data, sender = s.recvfrom(4096)
+                except OSError:
+                    continue
+                p = notice(data, sender[0])
+                if p and p["serial"] not in seen:
+                    seen.add(p["serial"])
+                    found(p)
+    finally:
+        for s in socks:
+            s.close()
+    return len(seen)
+
+
 # ---------------------------------------------------------------- commands
 
 def clean_name(name):
@@ -250,7 +345,7 @@ def clean_name(name):
 
 def main():
     st = {"m": None, "host": None, "code": None, "ports": (8883, 990)}
-    say(ev="hello", version=1)
+    say(ev="hello", version=2)
 
     def need():
         if not st["m"] or not st["m"].alive:
@@ -277,6 +372,16 @@ def main():
                 st.update(m=m, host=host, code=code)
                 say(ev="link", up=True)
                 m.send("pushing", command="pushall", version=1, push_target=1)
+            elif op == "find":
+                secs = min(30.0, max(0.2, float(c.get("seconds", 7))))
+                ports = [int(p) for p in c.get("ports", (2021, 1990))][:4]
+
+                def search(secs=secs, ports=ports, ask=bool(c.get("ask", True))):
+                    try:
+                        say(ev="find", n=find(secs, ports, ask, lambda p: say(ev="found", **p)))
+                    except Exception as e:                                       # noqa: BLE001
+                        say(ev="error", op="find", message=str(e) or e.__class__.__name__)
+                threading.Thread(target=search, daemon=True).start()
             elif op == "pushall":
                 need().send("pushing", command="pushall", version=1, push_target=1)
             elif op == "upload":

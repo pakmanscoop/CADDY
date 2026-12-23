@@ -19,5 +19,6 @@
 - A separate tool for the Bambu Lab A1; nothing in `slicer/` is in the `caddy3d` npm package and it never changes `viewer/caddy.js`. Read `slicer/README.md` first.
 - Never commit `slicer/profiles/bambu-a1.json` (Bambu's AGPL profile data). Build it with `node slicer/tools/make-profile.mjs`; ship it only inside the private artifact.
 - Same performance rules as the viewer: render on demand; the layer slider, toggles, face states and sections change a draw count, a uniform or one texel, never geometry.
+- Several parts: the engine cuts and plans each different shape (mesh, turn, scale, open faces) once, in the part's own frame, and sets it down at every place it stands. Moving a part must only re-write the G-code, and copies must share GPU buffers. One print file per plate.
 - Before publishing run `node --test slicer/test/engine.test.mjs`, `python3 slicer/test/bridge_test.py` and `node slicer/test/page-check.mjs`. Bump `TOOL` and `HISTORY` in `slicer/app.js` and the `tool-version` meta in `slicer/index.html`.
 - Starting a print, pausing, stopping or jogging a real printer is the person's action, never a test step.

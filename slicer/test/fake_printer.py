@@ -2,9 +2,11 @@
 """A stand-in for the printer, for tests: MQTT over TLS and FTP over implicit TLS on local ports, with a
 throwaway certificate. It checks the sign-in, keeps what it is sent, and answers like a printer would.
 
-  python3 fake_printer.py <dir>     prints {"mqtt":port,"ftp":port} and then one JSON line per event
+  python3 fake_printer.py <dir> [udp port]     prints {"mqtt":port,"ftp":port} and then one JSON line per event
+
+With a UDP port it also says who it is, as a printer does on the network, to that port on this machine.
 """
-import json, os, socket, ssl, subprocess, sys, threading, hashlib
+import json, os, socket, ssl, subprocess, sys, threading, hashlib, time
 
 SERIAL, CODE = "0309TEST0000001", "12345678"
 out_lock = threading.Lock()
@@ -114,8 +116,19 @@ def serve(sock, ctx, handler, *extra):
         except (ssl.SSLError, OSError): raw.close(); continue
         threading.Thread(target=handler, args=(s,) + extra, daemon=True).start()
 
+NOTICE = ("NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nServer: UPnP/1.0\r\nLocation: 10.9.8.7\r\nNT: urn:bambulab-com:device:3dprinter:1\r\n"
+          "USN: " + SERIAL + "\r\nCache-Control: max-age=1800\r\nDevModel.bambu.com: N2S\r\nDevName.bambu.com: Bench A1\r\nDevSignal.bambu.com: -41\r\n"
+          "DevConnect.bambu.com: lan\r\nDevBind.bambu.com: free\r\nDevseclink.bambu.com: secure\r\n\r\n").encode()
+def announce(port):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    while True:
+        try: s.sendto(b"NOTIFY * HTTP/1.1\r\nNT: upnp:rootdevice\r\nUSN: 0000000000000000\r\n\r\n", ("127.0.0.1", port)); s.sendto(NOTICE, ("127.0.0.1", port))
+        except OSError: pass
+        time.sleep(0.3)
+
 def main():
     d = sys.argv[1]; ctx = context(d)
+    if len(sys.argv) > 2: threading.Thread(target=announce, args=(int(sys.argv[2]),), daemon=True).start()
     a = socket.socket(); a.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); a.bind(("127.0.0.1", 0)); a.listen(4)
     b = socket.socket(); b.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); b.bind(("127.0.0.1", 0)); b.listen(4)
     say(mqtt=a.getsockname()[1], ftp=b.getsockname()[1])

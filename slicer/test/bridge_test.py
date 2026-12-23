@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs printer/bridge.py against the stand-in printer and checks every request and answer.
   python3 test/bridge_test.py"""
-import hashlib, json, os, subprocess, sys, tempfile, time, queue, threading
+import hashlib, json, os, socket, subprocess, sys, tempfile, time, queue, threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 def lines(proc, q):
@@ -28,11 +28,18 @@ def check(cond, what):
     ok += 1; print("  ok  " + what)
 
 with tempfile.TemporaryDirectory() as d:
-    fake, fq = start([sys.executable, os.path.join(HERE, "fake_printer.py"), d])
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.bind(("127.0.0.1", 0)); udp = u.getsockname()[1]; u.close()
+    fake, fq = start([sys.executable, os.path.join(HERE, "fake_printer.py"), d, str(udp)])
     ports = fq.get(timeout=20)
     br, bq = start([sys.executable, os.path.join(HERE, "..", "printer", "bridge.py")])
     try:
-        check(wait(bq, lambda m: m.get("ev") == "hello", "hello")["version"] == 1, "bridge says hello")
+        check(wait(bq, lambda m: m.get("ev") == "hello", "hello")["version"] == 2, "bridge says hello")
+        # the printer is found by its own announcement; other devices' announcements are passed over
+        send(br, op="find", seconds=2, ports=[udp], ask=False)
+        f = wait(bq, lambda m: m.get("ev") == "found", "the printer's announcement")
+        check(f["serial"] == "0309TEST0000001" and f["model"] == "A1" and f["name"] == "Bench A1" and f["mode"] == "lan", "find: hears the printer say who it is (%s, %s)" % (f["model"], f["name"]))
+        check(f["host"] == "127.0.0.1", "find: the address is where the announcement came from, not the one written in it")
+        check(wait(bq, lambda m: m.get("ev") == "find", "the end of the search")["n"] == 1, "find: one printer, and the search ends by itself")
         # wrong access code is refused, and the bridge says why without printing the code
         send(br, op="connect", host="127.0.0.1", serial="0309TEST0000001", code="00000000", mqtt_port=ports["mqtt"], ftp_port=ports["ftp"])
         e = wait(bq, lambda m: m.get("ev") == "error", "error for a wrong code")

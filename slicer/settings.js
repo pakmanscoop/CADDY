@@ -75,6 +75,7 @@ export const SETTINGS=[
 
   {k:'bedType',g:'Plate',l:'Plate',opts:[['Textured PEI Plate','Textured PEI'],['Cool Plate','Cool plate'],['Engineering Plate','Engineering'],['High Temp Plate','Smooth PEI']],d:'Textured PEI Plate'},
   {k:'brim',g:'Plate',l:'Brim width',u:'mm',a:'xy',min:0,max:20,step:0.5,d:0},
+  {k:'partGap',g:'Plate',l:'Part spacing',u:'mm',a:'xy',min:1,max:40,step:0.5,d:6},
   {k:'brimGap',g:'Plate',l:'Brim gap',u:'mm',min:0,max:0.5,step:0.01,d:0.1,more:1},
 ];
 /* Settings that change the toolpaths. The rest (speeds, temperatures, fan, retraction) only change the G-code. */

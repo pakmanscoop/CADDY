@@ -12,7 +12,9 @@ import {prepare,projector,planLayer,F} from '../engine/plan.js';
 import {makeGcode,areaOf,projectSettings} from '../engine/gcode.js';
 import {PATTERNS} from '../engine/infill.js';
 import {offset,inside,toInt,area} from '../engine/geom.js';
-import {createEngine} from '../engine/job.js';
+import {createEngine,compose} from '../engine/job.js';
+import {arrange,plateOrigin,plateAt} from '../arrange.js';
+import {MACHINE} from '../settings.js';
 import {md5,crc32} from '../engine/pack3mf.js';
 import {render} from '../engine/template.js';
 import {tableFaults,fileFaults,configLine} from '../engine/studio.js';
@@ -229,3 +231,120 @@ test('print file: the faults Bambu Studio turns a file away for are caught',{ski
   bad('_rels/.rels',e('<Relationships/>'),/names no 3D model part/);
   /* the settings block is written the way Bambu Studio reads it back */
   assert.equal(configLine(['220','220']),'220,220');assert.equal(configLine(['']),'""');assert.equal(configLine(['A b','C;d']),'A b;"C;d"');assert.equal(configLine('G28\nM1'),'G28\\nM1');assert.equal(configLine(['Auto Lift']),'Auto Lift')});
+
+/* ---- several parts ---- */
+/* boxes on one plate: `gap` apart, `edge` in from the rim, clear of the kept corner (positions are rounded to 0.01 mm) */
+function packed(items,out,{bed=[256,256],gap=6,edge=3,keepOut=[]}={}){
+  const u=items.map(it=>{const o=out.get(it.id);return {...o,id:it.id,w:o.turned?it.d:it.w,d:o.turned?it.w:it.d}}),t=0.011;
+  for(const a of u){if(!a.fits)continue;
+    assert.ok(a.x-a.w/2>=edge-t&&a.x+a.w/2<=bed[0]-edge+t&&a.y-a.d/2>=edge-t&&a.y+a.d/2<=bed[1]-edge+t,`${a.id} is inside the plate`);
+    for(const z of keepOut)assert.ok(a.x+a.w/2<=z.x0+t||a.x-a.w/2>=z.x1-t||a.y+a.d/2<=z.y0+t||a.y-a.d/2>=z.y1-t,`${a.id} is clear of the kept corner`);
+    for(const b of u)if(b!==a&&b.plate===a.plate&&b.fits)assert.ok(Math.abs(a.x-b.x)>=(a.w+b.w)/2+gap-t||Math.abs(a.y-b.y)>=(a.d+b.d)/2+gap-t,`${a.id} and ${b.id} are ${gap} mm apart`)}
+  return u}
+const many=(n,w,d)=>Array.from({length:n},(_,i)=>({id:'p'+i,w,d}));
+
+test('plates: rows of four, and the plate under a point',()=>{
+  const bed=[256,256];
+  assert.deepEqual(plateOrigin(0,bed),[0,0]);assert.deepEqual(plateOrigin(1,bed),[296,0]);assert.deepEqual(plateOrigin(3,bed),[888,0]);assert.deepEqual(plateOrigin(4,bed),[0,-296]);assert.deepEqual(plateOrigin(6,bed),[592,-296]);
+  for(let k=0;k<9;k++){const o=plateOrigin(k,bed);assert.equal(plateAt(o[0]+128,o[1]+128,bed,99),k,'the middle of plate '+k);assert.equal(plateAt(o[0]+2,o[1]+250,bed,99),k)}
+  assert.equal(plateAt(296+128,128,bed,0),0,'never past the last plate allowed');assert.equal(plateAt(-500,128,bed,5),0);assert.equal(plateAt(5000,128,bed,9),3,'a row ends at its fourth plate')});
+
+test('arrange: parts are set apart, inside the plate, clear of the nozzle check corner',()=>{
+  const opt={keepOut:[MACHINE.wrapZone]};
+  let it=many(12,60,40),r=arrange(it,opt),u=packed(it,r,opt);
+  assert.ok(u.every(a=>a.plate===0&&a.fits),'twelve 60 × 40 parts share one plate');
+  /* a group on an empty plate sits in the middle of it */
+  const x0=Math.min(...u.map(a=>a.x-a.w/2)),x1=Math.max(...u.map(a=>a.x+a.w/2)),y0=Math.min(...u.map(a=>a.y-a.d/2)),y1=Math.max(...u.map(a=>a.y+a.d/2));
+  assert.ok(Math.abs((x0+x1)/2-128)<16&&Math.abs((y0+y1)/2-128)<16,`the group is near the middle (${((x0+x1)/2).toFixed(1)}, ${((y0+y1)/2).toFixed(1)})`);
+  assert.deepEqual([...arrange(it,opt)],[...r],'the same parts arrange the same way');
+  it=many(30,60,40);r=arrange(it,opt);u=packed(it,r,opt);
+  const per=[0,1,2].map(k=>u.filter(a=>a.plate===k).length);assert.equal(per[0]+per[1],30,'thirty need a second plate and no third');assert.ok(per[0]>=16&&per[1]>0,`plates hold ${per[0]} and ${per[1]}`);
+  /* one part alone goes to the middle */
+  r=arrange([{id:'a',w:40,d:30}],opt);assert.deepEqual([r.get('a').plate,r.get('a').x,r.get('a').y],[0,128,128]);
+  /* mixed sizes */
+  let seed=5;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;it=Array.from({length:40},(_,i)=>({id:'m'+i,w:10+Math.round(rnd()*70),d:10+Math.round(rnd()*70)}));
+  r=arrange(it,opt);u=packed(it,r,opt);assert.equal(r.size,40);assert.ok(Math.max(...u.map(a=>a.plate))<=3)});
+
+test('arrange: a quarter turn where it saves a plate, a part too large on its own plate, parts that stay',()=>{
+  const two=[{id:'a',w:240,d:120},{id:'b',w:120,d:240}];
+  let r=arrange(two);assert.ok(r.get('a').plate===0&&r.get('b').plate===0&&r.get('b').turned&&!r.get('a').turned,'the second is turned to fit beside the first');packed(two,r);
+  r=arrange(two,{turn:false});assert.deepEqual([r.get('a').plate,r.get('b').plate],[0,1],'with turning off it takes a second plate');
+  r=arrange(many(6,50,50),{});assert.ok([...r.values()].every(u=>!u.turned),'square parts are never turned');
+  /* too large for the plate */
+  const big=[{id:'s',w:40,d:40},{id:'L',w:300,d:30},{id:'t',w:40,d:40}];r=arrange(big);
+  assert.ok(r.get('L').fits===false&&r.get('L').x===128&&r.get('L').y===128,'a part longer than the plate is set in the middle of a plate and flagged');
+  assert.ok(r.get('s').plate!==r.get('L').plate&&r.get('t').plate!==r.get('L').plate&&r.get('s').fits,'nothing shares its plate');
+  /* parts that are already placed stay; one more goes beside them, as near the middle as there is room */
+  const held=[{id:'h1',w:60,d:60,fixed:{plate:0,x:128,y:128}},{id:'h2',w:60,d:60,fixed:{plate:0,x:60,y:60}},{id:'n',w:60,d:60}];
+  r=arrange(held,{near:[128,128],turn:false});const n=r.get('n');assert.equal(r.size,1,'only the new part is given a place');assert.equal(n.plate,0);
+  for(const h of held.slice(0,2))assert.ok(Math.abs(n.x-h.fixed.x)>=66-0.011||Math.abs(n.y-h.fixed.y)>=66-0.011,'the new part is clear of '+h.id);
+  assert.ok(Math.hypot(n.x-128,n.y-128)<67,'and right beside the part in the middle');
+  /* a full plate sends the next part on, starting with the plate asked for */
+  const full=[{id:'f',w:250,d:250,fixed:{plate:0,x:128,y:128}},{id:'n',w:50,d:50}];
+  assert.equal(arrange(full,{near:[128,128]}).get('n').plate,1);
+  assert.equal(arrange([{id:'f',w:100,d:100,fixed:{plate:0,x:128,y:128}},{id:'n',w:50,d:50}],{start:2,near:[128,128]}).get('n').plate,2,'the plate in use is tried first')});
+
+test('compose: each part is set down at its place, the nearest part next, a short part stops',()=>{
+  const sq=(f,s)=>({f,w:0.45,hop:false,l:Float64Array.of(-s,-s,s,-s,s,s,-s,s,-s,-s)});
+  const A=[[sq(0,5)],[sq(0,5)]],B=[[sq(1,2)],[sq(1,2)],[sq(1,2)],[]],list=[{x:200,y:50,layers:A},{x:20,y:30,layers:B}];
+  const c=compose(list,4);
+  assert.equal(c.layers.length,4);assert.deepEqual(c.layers.map(l=>l.length),[2,2,1,0]);
+  assert.deepEqual(c.layers[0].map(p=>p.f),[1,0],'the first layer starts with the part nearest where the nozzle is');
+  assert.deepEqual(c.layers[1].map(p=>p.f),[0,1],'the next layer starts with the part the nozzle is over');
+  assert.deepEqual([...c.layers[0][1].l],[195,45,205,45,205,55,195,55,195,45]);assert.deepEqual([...c.layers[2][0].l],[18,28,22,28,22,32,18,32,18,28]);
+  assert.deepEqual(c.boxes,[[195,45,205,55],[18,28,22,32]]);
+  assert.deepEqual([...A[0][0].l],[-5,-5,5,-5,5,5,-5,5,-5,-5],'the part\'s own paths are left as they were');
+  assert.deepEqual(compose([{x:0,y:0,layers:[[]]}],1).boxes[0].map(isFinite),[false,false,false,false])});
+
+test('several parts through the job messages: copies share their work, a move keeps the toolpaths',{skip:!prof&&'run tools/make-profile.mjs first'},async()=>{
+  const got=[],eng=createEngine(m=>got.push(m),()=>new Promise(r=>setTimeout(r,0))),P=clampSettings({}),zero=n=>new Uint8Array(n/9);
+  const a=place(F32(box(20,20,10)),{px:0,py:0}),b=place(F32(box(10,10,20)),{px:0,py:0});
+  const done=()=>got.filter(m=>m.t==='done').pop(),job=(id,parts,keep)=>eng({t:'slice',id,P,colour:'#b2401f',parts,keep});
+  await eng({t:'profile',prof});
+  /* each alone, for the sums */
+  await job(1,[{geo:'A',face:'f0',name:'A',x:128,y:128,height:10,pos:a.pos,tag:zero(a.pos.length)}]);const ga=done().stats;
+  await job(2,[{geo:'B',face:'f0',name:'B',x:128,y:128,height:20,pos:b.pos,tag:zero(b.pos.length)}],[['A','f0']]);const gb=done().stats;
+  assert.equal(ga.layers,50);assert.equal(gb.layers,100);
+  /* two copies of A and one B: neither mesh is sent again */
+  const three=[{geo:'A',face:'f0',name:'A',x:60,y:60,height:10},{geo:'A',face:'f0',name:'A',x:120,y:60,height:10},{geo:'B',face:'f0',name:'B',x:180,y:180,height:20}];
+  let from=got.length;await job(3,three,[['A','f0'],['B','f0']]);let d=done();
+  assert.ok(d.id===3&&d.stats.layers===100,'the plate is as tall as its tallest part');
+  assert.ok(!got.slice(from).some(m=>m.t==='progress'&&(m.stage==='slice'||m.stage==='paths')),'parts already cut and planned are not done again');
+  assert.ok(Math.abs(d.stats.grams/(2*ga.grams+gb.grams)-1)<0.005,`filament is the sum of the parts (${d.stats.grams.toFixed(2)} g against ${(2*ga.grams+gb.grams).toFixed(2)} g)`);
+  assert.equal(d.stats.parts.length,3);assert.deepEqual(d.stats.warn,[]);
+  three.forEach((p,k)=>{const s=k<2?10:5,bb=d.stats.parts[k].bounds;assert.ok(bb[0]>=p.x-s-0.01&&bb[0]<p.x-s+0.6&&bb[2]<=p.x+s+0.01&&bb[2]>p.x+s-0.6&&bb[1]>=p.y-s-0.01&&bb[3]<=p.y+s+0.01,`part ${k} is printed at its place (${bb.map(v=>v.toFixed(1))})`)});
+  /* the G-code: every printed point lies in one of the three boxes, and above 10 mm only the tall part is printed */
+  await eng({t:'export',id:30,want:'gcode'});const text=new TextDecoder().decode(got.filter(m=>m.t==='file').pop().bytes);
+  let z=0,on=false,low=0,high=0;const hit=[0,0,0];
+  for(const line of text.slice(text.indexOf('; EXECUTABLE_BLOCK_START')).split('\n')){if(line==='; CHANGE_LAYER')on=true;if(line.startsWith('; filament end gcode')||line.startsWith('; MACHINE_END'))on=false;if(!on)continue;
+    if(line.startsWith('; Z_HEIGHT: '))z=+line.slice(12);const m=/^G1 X(-?[\d.]+) Y(-?[\d.]+) (?:Z-?[\d.]+ )?E(-?[\d.]+)/.exec(line);if(!m||+m[3]<=0)continue;
+    const k=three.findIndex((p,k)=>{const s=(k<2?10:5)+0.01;return Math.abs(+m[1]-p.x)<=s&&Math.abs(+m[2]-p.y)<=s});assert.ok(k>=0,'a printed point outside every part: '+line);hit[k]++;
+    if(z>10.01){high++;assert.equal(k,2,'above 10 mm only the tall part prints')}else low++}
+  assert.ok(hit.every(n=>n>100)&&high>100&&low>100,`all three parts are printed (${hit})`);
+  assert.equal((text.match(/^; CHANGE_LAYER$/gm)||[]).length,100);
+  /* a move: same toolpaths, new places, nothing planned again */
+  from=got.length;await job(4,three.map((p,k)=>k===1?{...p,x:120,y:150}:p),[['A','f0'],['B','f0']]);const mv=done();
+  assert.ok(!got.slice(from).some(m=>m.t==='progress'&&m.stage!=='gcode'));assert.equal(mv.preview.feat.length,d.preview.feat.length);
+  assert.ok(Math.abs(mv.stats.parts[1].bounds[1]-140)<0.6&&Math.abs(mv.stats.grams-d.stats.grams)<1e-6,'the moved copy is printed at its new place with the same filament');
+  /* the nozzle check corner is judged part by part: two parts either side of it are fine, one in it is not */
+  await job(5,[{...three[0],x:240,y:100},{...three[1],x:100,y:240}],[['A','f0'],['B','f0']]);assert.deepEqual(done().stats.warn,[]);
+  await job(6,[{...three[0],x:240,y:240},{...three[1],x:100,y:100}],[['A','f0'],['B','f0']]);assert.ok(done().stats.warn.includes('in the nozzle check corner'));
+  await job(7,[{...three[0],x:250,y:100},{...three[2]}],[['A','f0'],['B','f0']]);assert.ok(done().stats.outside,'one part over the edge flags the plate');
+  /* a face left open on one copy only: that copy gets its own work, the other keeps the shared one */
+  const open=zero(a.pos.length),an=analyse(a.pos);for(let t=0;t<open.length;t++)if(an.faces[an.face[t]].n[0]>0.9)open[t]=1;
+  from=got.length;await job(8,[three[0],{...three[1],face:'f1',tag:open}],[['A','f0'],['A','f1'],['B','f0']]);const op=done();
+  assert.ok(op.stats.grams<2*ga.grams-0.01&&op.stats.grams>ga.grams,'the copy with an open face uses less');
+  /* the print file lists every part */
+  const rgba=new Uint8Array(4*64*64).fill(128);await job(9,three,[['A','f0'],['B','f0']]);await eng({t:'export',id:31,want:'3mf',thumbs:{plate:{rgba,w:64,h:64},small:{rgba,w:64,h:64}},colour:'#B2401F'});
+  const buf=Buffer.from(got.filter(m=>m.t==='file').pop().bytes),zip={};let i=buf.lastIndexOf(Buffer.from([0x50,0x4b,5,6])),n=buf.readUInt16LE(i+10),q=buf.readUInt32LE(i+16);
+  for(let k=0;k<n;k++){const method=buf.readUInt16LE(q+10),cs=buf.readUInt32LE(q+20),nl=buf.readUInt16LE(q+28),el=buf.readUInt16LE(q+30),cl=buf.readUInt16LE(q+32),lo=buf.readUInt32LE(q+42),name=buf.toString('utf8',q+46,q+46+nl);
+    const ln=buf.readUInt16LE(lo+26),le=buf.readUInt16LE(lo+28),raw=buf.subarray(lo+30+ln+le,lo+30+ln+le+cs);zip[name]=method===8?inflateRawSync(raw):raw;q+=46+nl+el+cl}
+  assert.deepEqual(fileFaults(zip),[],'Bambu Studio would accept the file');const pj=JSON.parse(zip['Metadata/plate_1.json']);
+  assert.deepEqual(pj.bbox_objects.map(o=>o.name),['A','A','B']);assert.ok(pj.bbox_objects.every(o=>o.bbox[0]>=0&&o.bbox[2]<=256&&o.area>50));
+  /* what is no longer on any plate is forgotten; asking for it again without its mesh is an error, not a wrong print */
+  await job(10,[three[2]],[['B','f0']]);assert.equal(done().stats.layers,100);
+  from=got.length;await job(11,[three[0]],[['A','f0']]);
+  assert.match((got.slice(from).find(m=>m.t==='error')||{}).message||'',/without its mesh/);
+  await job(12,[{...three[0],pos:a.pos,tag:zero(a.pos.length)}],[['A','f0']]);assert.ok(Math.abs(done().stats.grams-ga.grams)<0.02,'sent again, it prints as before');
+  await job(13,[],[]);assert.equal(done().empty,true,'an empty plate is an empty job')});
+

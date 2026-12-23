@@ -55,8 +55,9 @@ function templateVars(S,extra,P,x){
     in_head_wrap_detect_zone:x.wrap,total_layer_count:x.n,layer_num:0,layer_z:0,max_layer_z:0});
   return V}
 
-/* layers[i] = paths from planLayer; plan[i] = {z,h}. Returns {text, stats, preview}. */
-export function makeGcode({layers,plan,P,prof,colour,progress}){
+/* layers[i] = paths from planLayer; plan[i] = {z,h}. boxes: the extent of each part on the plate, when there are
+   several (the nozzle check corner is then tested part by part). Returns {text, stats, preview}. */
+export function makeGcode({layers,plan,P,prof,colour,progress,boxes}){
   const n=plan.length,fil=FILAMENTS[P.filament],fa=Math.PI*MACHINE.filamentDia**2/4,k=P.speedScale/100;
   /* ---- extents ---- */
   const f0=[Infinity,Infinity,-Infinity,-Infinity],all=[Infinity,Infinity,-Infinity,-Infinity];let segs=0;
@@ -64,7 +65,7 @@ export function makeGcode({layers,plan,P,prof,colour,progress}){
     for(let q=0;q<l.length;q+=2){const x=l[q],y=l[q+1];if(x<all[0])all[0]=x;if(x>all[2])all[2]=x;if(y<all[1])all[1]=y;if(y>all[3])all[3]=y;
       if(i===0){if(x<f0[0])f0[0]=x;if(x>f0[2])f0[2]=x;if(y<f0[1])f0[1]=y;if(y>f0[3])f0[3]=y}}}
   if(!segs)return null;
-  const wz=MACHINE.wrapZone,wrap=all[2]>wz.x0&&all[3]>wz.y0,maxZ=plan[n-1].z;
+  const wz=MACHINE.wrapZone,wrap=(boxes||[all]).some(b=>b[2]>wz.x0&&b[3]>wz.y0&&b[0]<wz.x1&&b[1]<wz.y1),maxZ=plan[n-1].z;
   const S=prof?projectSettings(P,prof,colour):null,V=prof?templateVars(S,prof.extra,P,{f0,wrap,n}):null;
 
   /* ---- speeds ---- */
