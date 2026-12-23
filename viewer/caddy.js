@@ -10,7 +10,7 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 export {THREE};
-export const VERSION='1.7.0';
+export const VERSION='1.8.0';
 /* Self-update. Pages import caddy3d@1, and browsers may keep that copy for up to 7 days. When loaded from that URL,
    ask the CDN for viewer/version.js (tiny, never browser-cached) and, if a newer 1.x exists, mount with that exact version. */
 const CDN='https://cdn.jsdelivr.net/npm/caddy3d@',ALIAS=import.meta.url.startsWith(CDN+'1/');
@@ -290,6 +290,7 @@ dl.p dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .prm input[type=range]{width:100%;height:30px;margin:0;accent-color:var(--ink)}
 .prm .ptx,.prm .psel{grid-column:1/-1;width:100%;height:32px;border:var(--hair);border-radius:0;background:transparent;color:var(--ink);font:inherit;font-size:15px;padding:0 7px;box-sizing:border-box}
 .prm .ptx:focus,.prm .psel:focus{outline:none;border-color:var(--ink)}
+.prm .pta{height:auto;min-height:56px;padding:6px 7px;line-height:1.35;resize:vertical;white-space:pre}
 .opt{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px}
 .opt button,.pbtn{min-height:30px;padding:4px 10px;border:var(--hair);border-radius:0;background:transparent;color:var(--ink);font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-align:left}
 .opt button:hover,.pbtn:hover{border-color:var(--ink)}
@@ -342,6 +343,7 @@ details[open]>summary::after{transform:rotate(45deg)}
     <div class="prow"><input class="ptx" id="pname" type="text" placeholder="New preset name" aria-label="New preset name" maxlength="60" autocomplete="off"><button type="button" class="pbtn" id="psave">Save as new</button></div>
     <p class="m" id="pmsg" aria-live="polite"></p><div id="ptr"></div></section>
   <section class="blk"><h2>Selection</h2><div id="selbox"></div></section>
+  <section class="blk" id="xblk"><h2>Export</h2><div class="pre" id="xb"></div><p class="m" id="xmsg">STL · mm · Z up, standing on the bed as modelled.</p></section>
 </aside>
 </div>
 
@@ -655,7 +657,7 @@ function propsHTML(pr,extra){
   <details class="more pm"${propsOpen?' open':''}><summary>Volume · mass<b>${vm}</b></summary><dl class="p"><dt>Volume</dt><dd>${fmt(pr.vol/1000,2)} cm³</dd>${pr.mass!=null?`<dt>Mass</dt><dd>${fmt(pr.mass,1)} g</dd>`:''}<dt>Surface</dt><dd>${fmt(pr.area/100,1)} cm²</dd><dt>Centre of mass</dt><dd>${fmt(pr.com.x,1)}, ${fmt(pr.com.y,1)}, ${fmt(pr.com.z,1)}</dd></dl></details>`}
 document.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('pm'))propsOpen=e.target.open},true);
 /* Parameter controls. Default: slider + number {key,label,min,max,step,value,unit}.
-   type:'text' {key,label,type:'text',value:'…',max:80}: a typed string (P holds the string).
+   type:'text' {key,label,type:'text',value:'…',max:80}: a typed string (P holds the string); lines:3 makes it a multi-line box (line breaks are \n).
    type:'select' {key,label,type:'select',options:['a','b'] or [{value,label}],value}: a list (P holds the option's value).
    type:'choice' same options as select, shown as buttons (an option may add color:'#hex' for a swatch).
    Any param: show:P=>bool hides it unless true; label may be a function of P; config:true puts it in the
@@ -670,6 +672,7 @@ function prmClean(pr,v){if(pr.type==='text')return typeof v==='string'?v.slice(0
   if(v===null||v===''||typeof v==='boolean')return undefined;const n=+v;return isFinite(n)?Math.min(pr.max,Math.max(pr.min,n)):undefined}
 const hasShow=MODEL.components.some(c=>c.params.some(p=>p.show||typeof p.label==='function'));
 function prmHTML(c,p){const v=P[c.id][p.key],L=prmLab(p),lab=`<label for="p_${p.key}">${esc(L)}</label>`;
+  if(p.type==='text'&&p.lines>1)return `<div class="prm">${lab}<textarea class="ptx pta" id="p_${p.key}" data-k="${p.key}" rows="${Math.min(12,p.lines)}" maxlength="${p.max||80}" spellcheck="false">${esc(v)}</textarea></div>`;
   if(p.type==='text')return `<div class="prm">${lab}<input class="ptx" type="text" id="p_${p.key}" data-k="${p.key}" maxlength="${p.max||80}" value="${esc(v)}" spellcheck="false" autocomplete="off"></div>`;
   if(p.type==='select')return `<div class="prm">${lab}<select class="psel" id="p_${p.key}" data-k="${p.key}">${prmOpts(p).map(o=>`<option value="${esc(o.value)}"${String(o.value)===String(v)?' selected':''}>${esc(o.label)}</option>`).join('')}</select></div>`;
   if(p.type==='choice')return `<div class="prm"><label>${esc(L)}</label><div class="opt" role="group" aria-label="${esc(L)}">${prmOpts(p).map(o=>`<button type="button" data-k="${p.key}" data-v="${esc(o.value)}" aria-pressed="${String(o.value)===String(v)}">${o.color?`<span class="sw" style="background:${esc(o.color)}"></span>`:''}${esc(o.label)}</button>`).join('')}</div></div>`;
@@ -771,6 +774,32 @@ $('psave').addEventListener('click',()=>{const n=$('pname').value.trim();if(!n){
 $('pname').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('psave').click()}});
 $('ptr').addEventListener('click',e=>{if(e.target.closest('#ptrash')){PS.trash=!PS.trash;renderPresets();return}
   const b=e.target.closest('[data-prest]');if(!b)return;const x=PS.list.find(x=>x.id===b.dataset.prest);if(!x)return;x.deleted=0;x.why='';x.name=pUnique(x.name);pSave(x);renderPresets();flP(`“${x.name}” restored.`)});
+/* ---------- export: binary STL of a part, one member of a group, a whole group, or everything shown ----------
+   Y-up model coordinates become Z up (x, -z, y), lowest point on z = 0; a single member is centred on x/y. */
+async function saveBlob(blob,name,msg){const dl=window.claude&&window.claude.use?await window.claude.use('downloads').catch(()=>null):null;
+  try{if(dl&&dl.save)await dl.save(blob,{filename:name});else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}msg('Saved '+name)}catch(e){msg('Download blocked here: '+(e&&e.message||e))}}
+function stlOf(cs,centre){let n=0;for(const c of cs){const g=c.geo;n+=((g.index?g.index.count:g.attributes.position.count)/3)|0}
+  const bb=new THREE.Box3(),tb=new THREE.Box3();for(const c of cs){c.mesh.updateWorldMatrix(true,false);if(!c.geo.boundingBox)c.geo.computeBoundingBox();bb.union(tb.copy(c.geo.boundingBox).applyMatrix4(c.mesh.matrixWorld))}
+  const cx=centre?(bb.min.x+bb.max.x)/2:0,cz=centre?(bb.min.z+bb.max.z)/2:0,y0=bb.min.y;
+  const buf=new ArrayBuffer(84+50*n),dv=new DataView(buf),A=new V3(),B=new V3(),C=new V3(),U=new V3(),W=new V3();let o=84;dv.setUint32(80,n,true);
+  const put=v=>{dv.setFloat32(o,v.x-cx,true);dv.setFloat32(o+4,-(v.z-cz),true);dv.setFloat32(o+8,v.y-y0,true);o+=12};
+  for(const c of cs){const g=c.geo,p=g.attributes.position,ix=g.index,m=c.mesh.matrixWorld,cnt=ix?ix.count:p.count,at=k=>ix?ix.getX(k):k;
+    for(let i=0;i+2<cnt;i+=3){A.fromBufferAttribute(p,at(i)).applyMatrix4(m);B.fromBufferAttribute(p,at(i+1)).applyMatrix4(m);C.fromBufferAttribute(p,at(i+2)).applyMatrix4(m);
+      U.subVectors(B,A).cross(W.subVectors(C,A)).normalize();dv.setFloat32(o,U.x,true);dv.setFloat32(o+4,-U.z,true);dv.setFloat32(o+8,U.y,true);o+=12;put(A);put(B);put(C);o+=2}}
+  return new Blob([buf],{type:'model/stl'})}
+const fname=t=>String(t).replace(/[^\w-]+/g,'-').replace(/^-+|-+$/g,'');
+function renderExport(){const X=[];
+  for(const nd of nodes){const cs=nd.comps;if(cs.length>1){X.push([`${nd.name} · one`,[cs[0]],true,`${nd.name}-1`]);X.push([`${nd.name} · all ${cs.length}`,cs,false,nd.name])}else X.push([nd.name,cs,true,nd.name])}
+  X.push(['Everything shown',null,false,'all']);EXP.list=X;
+  const F=(Array.isArray(MODEL.files)?MODEL.files:[]).filter(f=>f&&f.href);EXP.files=F;
+  $('xb').innerHTML=(F.length?`<small class="ph" style="margin-top:0;width:100%">Print files (exact CAD${F[0].note?' · '+esc(F[0].note):''})</small>${F.map((f,i)=>`<button type="button" class="pbtn" data-xf="${i}">${esc(f.label||f.href.split('/').pop())}</button>`).join('')}<small class="ph" style="width:100%">From the current settings</small>`:'')+
+    X.map((x,i)=>`<button type="button" class="pbtn" data-x="${i}">${esc(x[0])}</button>`).join('')}
+const EXP={list:[]};
+$('xb').addEventListener('click',async e=>{const fb=e.target.closest('[data-xf]');
+  if(fb){const f=EXP.files[+fb.dataset.xf],m=t=>{$('xmsg').textContent=t};m('Fetching…');try{const r=await fetch(f.href);if(!r.ok)throw new Error(r.status);saveBlob(await r.blob(),f.href.split('/').pop(),m)}catch(err){m('Could not fetch '+f.href+': '+(err&&err.message||err))}return}
+  const b=e.target.closest('[data-x]');if(!b)return;const x=EXP.list[+b.dataset.x];if(!x)return;const cs=x[1]||comps.filter(c=>c.show);
+  if(!cs.length){$('xmsg').textContent='Nothing is shown.';return}
+  saveBlob(stlOf(cs,x[2]),`${fname(MODEL.name||'model')}-${fname(x[3])}${LAST?'-'+fname(LAST.v):''}.stl`,t=>{$('xmsg').textContent=t})});
 /* saved presets move onto the artifact the first time it is reachable */
 function presetsLive(db){let first=true;
   db.collection('presets').onSnapshot(async q=>{if(first&&q.metadata&&q.metadata.fromCache&&!q.docs.length)return;
@@ -1127,7 +1156,7 @@ $('pins').addEventListener('click',e=>{const b=e.target.closest('[data-pin]');if
 fbBadge();
 
 /* ---------- start ---------- */
-rebuild();renderSecs();renderConfig();renderPresets();select(null);retheme();setRender(RM);
+rebuild();renderSecs();renderConfig();renderPresets();renderExport();select(null);retheme();setRender(RM);
 cam.position.copy(MC).add(new V3(1,0.8,1.15).normalize().multiplyScalar(fitDist()));cam.lookAt(MC);
 $('load').remove();redraw();
 syncStart();
