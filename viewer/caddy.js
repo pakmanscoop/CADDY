@@ -10,7 +10,7 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 export {THREE};
-export const VERSION='1.8.1';
+export const VERSION='1.9.0';
 /* Self-update. Pages import caddy3d@1, and browsers may keep that copy for up to 7 days. When loaded from that URL,
    ask the CDN for viewer/version.js (tiny, never browser-cached) and, if a newer 1.x exists, mount with that exact version. */
 const CDN='https://cdn.jsdelivr.net/npm/caddy3d@',ALIAS=import.meta.url.startsWith(CDN+'1/');
@@ -659,6 +659,7 @@ document.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList
 /* Parameter controls. Default: slider + number {key,label,min,max,step,value,unit}.
    type:'text' {key,label,type:'text',value:'…',max:80}: a typed string (P holds the string); lines:3 makes it a multi-line box (line breaks are \n).
    type:'select' {key,label,type:'select',options:['a','b'] or [{value,label}],value}: a list (P holds the option's value).
+   type:'reroll' {key,label,type:'reroll',targets:[{key,label,min,max}]}: buttons that set those params (same part) to a new random whole number.
    type:'choice' same options as select, shown as buttons (an option may add color:'#hex' for a swatch).
    Any param: show:P=>bool hides it unless true; label may be a function of P; config:true puts it in the
    Configuration block at the top of the panel (always visible, e.g. "Made in", "Design").
@@ -667,7 +668,7 @@ const prmOpts=p=>(p.options||[]).map(o=>o!==null&&typeof o==='object'?{value:o.v
 const prmLab=p=>{try{return typeof p.label==='function'?String(p.label(P)):String(p.label!=null?p.label:p.key)}catch(_){return String(p.key)}};
 const prmShown=p=>{try{return !p.show||!!p.show(P)}catch(_){return true}};
 /* a stored value made safe for this param, or undefined */
-function prmClean(pr,v){if(pr.type==='text')return typeof v==='string'?v.slice(0,pr.max||80):undefined;
+function prmClean(pr,v){if(pr.type==='reroll')return undefined;if(pr.type==='text')return typeof v==='string'?v.slice(0,pr.max||80):undefined;
   if(pr.type==='select'||pr.type==='choice'){const o=prmOpts(pr).find(o=>String(o.value)===String(v));return o?o.value:undefined}
   if(v===null||v===''||typeof v==='boolean')return undefined;const n=+v;return isFinite(n)?Math.min(pr.max,Math.max(pr.min,n)):undefined}
 const hasShow=MODEL.components.some(c=>c.params.some(p=>p.show||typeof p.label==='function'));
@@ -675,6 +676,7 @@ function prmHTML(c,p){const v=P[c.id][p.key],L=prmLab(p),lab=`<label for="p_${p.
   if(p.type==='text'&&p.lines>1)return `<div class="prm">${lab}<textarea class="ptx pta" id="p_${p.key}" data-k="${p.key}" rows="${Math.min(12,p.lines)}" maxlength="${p.max||80}" spellcheck="false">${esc(v)}</textarea></div>`;
   if(p.type==='text')return `<div class="prm">${lab}<input class="ptx" type="text" id="p_${p.key}" data-k="${p.key}" maxlength="${p.max||80}" value="${esc(v)}" spellcheck="false" autocomplete="off"></div>`;
   if(p.type==='select')return `<div class="prm">${lab}<select class="psel" id="p_${p.key}" data-k="${p.key}">${prmOpts(p).map(o=>`<option value="${esc(o.value)}"${String(o.value)===String(v)?' selected':''}>${esc(o.label)}</option>`).join('')}</select></div>`;
+  if(p.type==='reroll')return `<div class="prm"><label>${esc(L)}</label><div class="opt">${(p.targets||[]).map((t,i)=>`<button type="button" data-k="${p.key}" data-t="${i}" title="Pick a new random ${esc(t.label||t.key).toLowerCase()}">⟳ ${esc(t.label||t.key)}</button>`).join('')}</div></div>`;
   if(p.type==='choice')return `<div class="prm"><label>${esc(L)}</label><div class="opt" role="group" aria-label="${esc(L)}">${prmOpts(p).map(o=>`<button type="button" data-k="${p.key}" data-v="${esc(o.value)}" aria-pressed="${String(o.value)===String(v)}">${o.color?`<span class="sw" style="background:${esc(o.color)}"></span>`:''}${esc(o.label)}</button>`).join('')}</div></div>`;
   return `<div class="prm">${lab}<input type="range" id="p_${p.key}" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"><span class="num"><input type="number" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}" aria-label="${esc(L)}"><i>${esc(p.unit||'')}</i></span></div>`}
 /* folding groups: open/closed is remembered per model in this browser */
@@ -697,6 +699,8 @@ function bindPrms(el,c){
     const set=(v,full)=>{P[c.id][p.key]=v;rebuild(c.id+'.'+p.key);if(full)refreshPrms();else renderPanelProps()};
     if(p.type==='text'){let tm=0;inp.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(()=>{const v=inp.value.slice(0,p.max||80);if(v===P[c.id][p.key])return;set(v,false)},250)});return}
     if(p.type==='select'){inp.addEventListener('change',()=>{const o=prmOpts(p).find(o=>String(o.value)===inp.value);if(o)set(o.value,true)});return}
+    if(p.type==='reroll'){inp.addEventListener('click',()=>{const t=(p.targets||[])[+inp.dataset.t];if(!t)return;const q=c.params.find(q=>isPrm(q)&&q.key===t.key),lo=t.min!=null?t.min:q&&q.min!=null?q.min:1,hi=t.max!=null?t.max:q&&q.max!=null?q.max:999;
+      let v=P[c.id][t.key];for(let i=0;i<8&&v===P[c.id][t.key];i++)v=Math.floor(lo+Math.random()*(hi-lo+1));P[c.id][t.key]=v;rebuild(c.id+'.'+t.key);refreshPrms()});return}
     if(p.type==='choice'){inp.addEventListener('click',()=>{const o=prmOpts(p).find(o=>String(o.value)===inp.dataset.v);if(!o||String(o.value)===String(P[c.id][p.key]))return;set(o.value,true)});return}
     inp.addEventListener(inp.type==='range'?'input':'change',e=>{
       const v=Math.min(p.max,Math.max(p.min,+e.target.value||p.min));P[c.id][p.key]=v;
@@ -791,11 +795,14 @@ const fname=t=>String(t).replace(/[^\w-]+/g,'-').replace(/^-+|-+$/g,'');
 function renderExport(){const X=[];
   for(const nd of nodes){const cs=nd.comps;if(cs.length>1){X.push([`${nd.name} · one`,[cs[0]],true,`${nd.name}-1`]);X.push([`${nd.name} · all ${cs.length}`,cs,false,nd.name])}else X.push([nd.name,cs,true,nd.name])}
   X.push(['Everything shown',null,false,'all']);EXP.list=X;
-  const F=(Array.isArray(MODEL.files)?MODEL.files:[]).filter(f=>f&&f.href);EXP.files=F;
-  $('xb').innerHTML=(F.length?`<small class="ph" style="margin-top:0;width:100%">Print files (exact CAD${F[0].note?' · '+esc(F[0].note):''})</small>${F.map((f,i)=>`<button type="button" class="pbtn" data-xf="${i}">${esc(f.label||f.href.split('/').pop())}</button>`).join('')}<small class="ph" style="width:100%">From the current settings</small>`:'')+
+  const F=(Array.isArray(MODEL.files)?MODEL.files:[]).filter(f=>f&&f.href);EXP.files=F;const XE=(Array.isArray(MODEL.exports)?MODEL.exports:[]).filter(x=>x&&x.build);EXP.ex=XE;
+  $('xb').innerHTML=(XE.length?`<small class="ph" style="margin-top:0;width:100%">Print files · current settings</small>${XE.map((x,i)=>`<button type="button" class="pbtn" data-xe="${i}"${x.note?` title="${esc(x.note)}"`:''}>${esc(x.label)}</button>`).join('')}`:'')+(F.length?`<small class="ph" style="${XE.length?'':'margin-top:0;'}width:100%">${XE.length?'Fixed files':'Print files'} (exact CAD${F[0].note?' · '+esc(F[0].note):''})</small>${F.map((f,i)=>`<button type="button" class="pbtn" data-xf="${i}">${esc(f.label||f.href.split('/').pop())}</button>`).join('')}<small class="ph" style="width:100%">From the current settings</small>`:'')+
     X.map((x,i)=>`<button type="button" class="pbtn" data-x="${i}">${esc(x[0])}</button>`).join('')}
 const EXP={list:[]};
-$('xb').addEventListener('click',async e=>{const fb=e.target.closest('[data-xf]');
+$('xb').addEventListener('click',async e=>{const xb=e.target.closest('[data-xe]');
+  if(xb){const x=EXP.ex[+xb.dataset.xe],m=t=>{$('xmsg').textContent=t};m('Building '+x.label+'…');
+    try{const d=await x.build(JSON.parse(JSON.stringify(P)));const fn=typeof x.filename==='function'?x.filename(P):(x.filename||fname(x.label)+'.stl');saveBlob(d instanceof Blob?d:new Blob([d]),fn,m)}catch(err){m('Could not build '+x.label+': '+(err&&err.message||err))}return}
+  const fb=e.target.closest('[data-xf]');
   if(fb){const f=EXP.files[+fb.dataset.xf],m=t=>{$('xmsg').textContent=t};m('Fetching…');try{const r=await fetch(f.href);if(!r.ok)throw new Error(r.status);saveBlob(await r.blob(),f.href.split('/').pop(),m)}catch(err){m('Could not fetch '+f.href+': '+(err&&err.message||err))}return}
   const b=e.target.closest('[data-x]');if(!b)return;const x=EXP.list[+b.dataset.x];if(!x)return;const cs=x[1]||comps.filter(c=>c.show);
   if(!cs.length){$('xmsg').textContent='Nothing is shown.';return}
