@@ -343,6 +343,7 @@ details[open]>summary::after{transform:rotate(45deg)}
     <div class="prow"><input class="ptx" id="pname" type="text" placeholder="New preset name" aria-label="New preset name" maxlength="60" autocomplete="off"><button type="button" class="pbtn" id="psave">Save as new</button></div>
     <p class="m" id="pmsg" aria-live="polite"></p><div id="ptr"></div></section>
   <section class="blk"><h2>Selection</h2><div id="selbox"></div></section>
+  <section class="blk" id="xblk"><h2>Export</h2><div class="pre" id="xb"></div><p class="m" id="xmsg">STL · mm · Z up, standing on the bed as modelled.</p></section>
 </aside>
 </div>
 
@@ -773,6 +774,32 @@ $('psave').addEventListener('click',()=>{const n=$('pname').value.trim();if(!n){
 $('pname').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('psave').click()}});
 $('ptr').addEventListener('click',e=>{if(e.target.closest('#ptrash')){PS.trash=!PS.trash;renderPresets();return}
   const b=e.target.closest('[data-prest]');if(!b)return;const x=PS.list.find(x=>x.id===b.dataset.prest);if(!x)return;x.deleted=0;x.why='';x.name=pUnique(x.name);pSave(x);renderPresets();flP(`“${x.name}” restored.`)});
+/* ---------- export: binary STL of a part, one member of a group, a whole group, or everything shown ----------
+   Y-up model coordinates become Z up (x, -z, y), lowest point on z = 0; a single member is centred on x/y. */
+async function saveBlob(blob,name,msg){const dl=window.claude&&window.claude.use?await window.claude.use('downloads').catch(()=>null):null;
+  try{if(dl&&dl.save)await dl.save(blob,{filename:name});else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}msg('Saved '+name)}catch(e){msg('Download blocked here: '+(e&&e.message||e))}}
+function stlOf(cs,centre){let n=0;for(const c of cs){const g=c.geo;n+=((g.index?g.index.count:g.attributes.position.count)/3)|0}
+  const bb=new THREE.Box3(),tb=new THREE.Box3();for(const c of cs){c.mesh.updateWorldMatrix(true,false);if(!c.geo.boundingBox)c.geo.computeBoundingBox();bb.union(tb.copy(c.geo.boundingBox).applyMatrix4(c.mesh.matrixWorld))}
+  const cx=centre?(bb.min.x+bb.max.x)/2:0,cz=centre?(bb.min.z+bb.max.z)/2:0,y0=bb.min.y;
+  const buf=new ArrayBuffer(84+50*n),dv=new DataView(buf),A=new V3(),B=new V3(),C=new V3(),U=new V3(),W=new V3();let o=84;dv.setUint32(80,n,true);
+  const put=v=>{dv.setFloat32(o,v.x-cx,true);dv.setFloat32(o+4,-(v.z-cz),true);dv.setFloat32(o+8,v.y-y0,true);o+=12};
+  for(const c of cs){const g=c.geo,p=g.attributes.position,ix=g.index,m=c.mesh.matrixWorld,cnt=ix?ix.count:p.count,at=k=>ix?ix.getX(k):k;
+    for(let i=0;i+2<cnt;i+=3){A.fromBufferAttribute(p,at(i)).applyMatrix4(m);B.fromBufferAttribute(p,at(i+1)).applyMatrix4(m);C.fromBufferAttribute(p,at(i+2)).applyMatrix4(m);
+      U.subVectors(B,A).cross(W.subVectors(C,A)).normalize();dv.setFloat32(o,U.x,true);dv.setFloat32(o+4,-U.z,true);dv.setFloat32(o+8,U.y,true);o+=12;put(A);put(B);put(C);o+=2}}
+  return new Blob([buf],{type:'model/stl'})}
+const fname=t=>String(t).replace(/[^\w-]+/g,'-').replace(/^-+|-+$/g,'');
+function renderExport(){const X=[];
+  for(const nd of nodes){const cs=nd.comps;if(cs.length>1){X.push([`${nd.name} · one`,[cs[0]],true,`${nd.name}-1`]);X.push([`${nd.name} · all ${cs.length}`,cs,false,nd.name])}else X.push([nd.name,cs,true,nd.name])}
+  X.push(['Everything shown',null,false,'all']);EXP.list=X;
+  const F=(Array.isArray(MODEL.files)?MODEL.files:[]).filter(f=>f&&f.href);EXP.files=F;
+  $('xb').innerHTML=(F.length?`<small class="ph" style="margin-top:0;width:100%">Print files (exact CAD${F[0].note?' · '+esc(F[0].note):''})</small>${F.map((f,i)=>`<button type="button" class="pbtn" data-xf="${i}">${esc(f.label||f.href.split('/').pop())}</button>`).join('')}<small class="ph" style="width:100%">From the current settings</small>`:'')+
+    X.map((x,i)=>`<button type="button" class="pbtn" data-x="${i}">${esc(x[0])}</button>`).join('')}
+const EXP={list:[]};
+$('xb').addEventListener('click',async e=>{const fb=e.target.closest('[data-xf]');
+  if(fb){const f=EXP.files[+fb.dataset.xf],m=t=>{$('xmsg').textContent=t};m('Fetching…');try{const r=await fetch(f.href);if(!r.ok)throw new Error(r.status);saveBlob(await r.blob(),f.href.split('/').pop(),m)}catch(err){m('Could not fetch '+f.href+': '+(err&&err.message||err))}return}
+  const b=e.target.closest('[data-x]');if(!b)return;const x=EXP.list[+b.dataset.x];if(!x)return;const cs=x[1]||comps.filter(c=>c.show);
+  if(!cs.length){$('xmsg').textContent='Nothing is shown.';return}
+  saveBlob(stlOf(cs,x[2]),`${fname(MODEL.name||'model')}-${fname(x[3])}${LAST?'-'+fname(LAST.v):''}.stl`,t=>{$('xmsg').textContent=t})});
 /* saved presets move onto the artifact the first time it is reachable */
 function presetsLive(db){let first=true;
   db.collection('presets').onSnapshot(async q=>{if(first&&q.metadata&&q.metadata.fromCache&&!q.docs.length)return;
@@ -1129,7 +1156,7 @@ $('pins').addEventListener('click',e=>{const b=e.target.closest('[data-pin]');if
 fbBadge();
 
 /* ---------- start ---------- */
-rebuild();renderSecs();renderConfig();renderPresets();select(null);retheme();setRender(RM);
+rebuild();renderSecs();renderConfig();renderPresets();renderExport();select(null);retheme();setRender(RM);
 cam.position.copy(MC).add(new V3(1,0.8,1.15).normalize().multiplyScalar(fitDist()));cam.lookAt(MC);
 $('load').remove();redraw();
 syncStart();
