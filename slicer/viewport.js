@@ -161,14 +161,26 @@ export function createViewport(view,{bed=[256,256,256],zone=null,onPick,onHover,
   function setLayers(lo,hi){if(!pv||!paths)return;const n=pv.start.length-1;hi=Math.max(0,Math.min(n-1,hi));lo=Math.max(0,Math.min(hi,lo));
     paths.geometry.instanceCount=pv.start[hi+1];PU.uZmin.value=lo>0?pv.z[lo]-1e-3:-1;PU.uTop.value=hi<n-1?pv.z[hi]:-1;
     travel.geometry.setDrawRange(2*pv.travelStart[lo],2*(pv.travelStart[hi+1]-pv.travelStart[lo]));redraw()}
+  /* a pen plot's look: a colour per pen in place of the line types', the parts put away, the sheet of paper and
+     the edge of the pen's reach drawn on the plate. o: {colours, paper:[x0,y0,x1,y1], reach} or null to go back. */
+  let plot=null;const RECT=[0,0,0,1,0,0,1,0,0,1,1,0,1,1,0,0,1,0,0,1,0,0,0,0],sheetM=new THREE.MeshBasicMaterial({color:col([0.98,0.975,0.96]),side:THREE.DoubleSide}),
+    sheet=new THREE.Mesh(new THREE.PlaneGeometry(1,1).translate(.5,.5,0),sheetM),sheetL=lines(RECT);let reachL=null;
+  for(const o of [sheet,sheetL]){o.visible=false;o.frustumCulled=false;scene.add(o)}
+  function setPlot(o){plot=o||null;sheet.visible=sheetL.visible=!!o;if(reachL){scene.remove(reachL);reachL.geometry.dispose();reachL=null}
+    (o?o.colours:FEATURE_COLOURS).forEach((h,i)=>{if(i<8)PU.uCol.value[i].set(...hex(h))});
+    if(o){const b=(m,[x0,y0,x1,y1],z)=>{m.position.set(x0,y0,z);m.scale.set(x1-x0,y1-y0,1)};b(sheet,o.paper,0.4);b(sheetL,o.paper,0.5);
+      const [x0,y0,x1,y1]=o.reach;reachL=lines([x0,y0,.8,x1,y0,.8,x1,y0,.8,x1,y1,.8,x1,y1,.8,x0,y1,.8,x0,y1,.8,x0,y0,.8],true);reachL.material.color=col(css('--acc'));scene.add(reachL)}
+    apply();redraw()}
+  /* slides the drawn paths while the drawing is dragged; the next preview puts them there for good */
+  function slidePlot(dx,dy){PU.uOff.value.set(dx,dy);travel.position.set(dx,dy,0);redraw()}
   function setFeature(f,on){PU.uVis.value[f]=on?1:0;redraw()}
   function setTravel(on){showTravel=on;apply();redraw()}
   function setMode(m){mode=m;apply();redraw()}
   function setShow(o){Object.assign(show,o);apply();redraw()}
   function apply(){const prev=mode==='preview'&&!!paths;
-    for(const p of parts.values()){const g=prev&&p.on,c=p.on?clip:FREE;p.mesh.material=g?p.ghost:p.solid;p.mesh.renderOrder=g?4:0;p.edges.visible=show.edges&&!g;p.edges.material=p.on?edgeMat:edgeFree;
+    for(const p of parts.values()){const g=prev&&p.on,c=p.on?clip:FREE;p.mesh.material=g?p.ghost:p.solid;p.mesh.renderOrder=g?4:0;p.mesh.visible=!plot;p.edges.visible=show.edges&&!g&&!plot;p.edges.material=p.on?edgeMat:edgeFree;
       p.solid.uniforms.uClip.value=c;p.ghost.uniforms.uClip.value=c}
-    if(paths)paths.visible=prev;travel.visible=prev&&showTravel;decor.visible=show.plate;dimL.visible=!!focus&&show.dims&&!!dims}
+    if(paths)paths.visible=prev;travel.visible=prev&&showTravel;decor.visible=show.plate;dimL.visible=!!focus&&show.dims&&!!dims&&!plot}
   /* axis 'x' | 'y' | 'z' | null; everything on the far side of the plane at `at` (flip: near side) is cut away */
   function setSection(axis,at,flip){if(!axis)clip.set(0,0,0,1e9);else{const s=flip?-1:1;clip.set(axis==='x'?s:0,axis==='y'?s:0,axis==='z'?s:0,s*at)}redraw()}
 
@@ -176,7 +188,7 @@ export function createViewport(view,{bed=[256,256,256],zone=null,onPick,onHover,
   const dimL=lines(new Array(54).fill(0));dimL.frustumCulled=false;dimL.material.depthTest=false;dimL.renderOrder=6;dimL.visible=false;scene.add(dimL);
   const dimT=[0,1,2].map(()=>{const e=document.createElement('span');e.style.cssText='position:absolute;display:none;transform:translate(-50%,-50%);padding:0 3px;font-size:11px;font-weight:600;line-height:14px;color:var(--acc);background:var(--view);pointer-events:none;font-variant-numeric:tabular-nums;white-space:nowrap';view.appendChild(e);return e});
   const dimP=[new V3(),new V3(),new V3()],tagP=new V3();let dims=null;
-  function setDims(d){dims=d;dimL.visible=!!focus&&show.dims&&!!d;
+  function setDims(d){dims=d;dimL.visible=!!focus&&show.dims&&!!d&&!plot;
     if(d){const [x0,y0]=d.min,x1=x0+d.size[0],y1=y0+d.size[1],z1=d.size[2],o=Math.max(3,Math.hypot(...d.size)*0.05),t=o*0.35,a=dimL.geometry.getAttribute('position');
       a.array.set([x0,y0-o,0,x1,y0-o,0, x0,y0-o+t,0,x0,y0-o-t,0, x1,y0-o+t,0,x1,y0-o-t,0,
         x1+o,y0,0,x1+o,y1,0, x1+o-t,y0,0,x1+o+t,y0,0, x1+o-t,y1,0,x1+o+t,y1,0,
@@ -196,7 +208,7 @@ export function createViewport(view,{bed=[256,256,256],zone=null,onPick,onHover,
   let picker=null,tool=null;const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
   function setRay(x,y){const r=cv.getBoundingClientRect();ndc.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);ray.setFromCamera(ndc,cam)}
   /* the picker answers {t, tri, part, cut}; cut says the part takes the section */
-  function hitAt(x,y){setRay(x,y);if(!picker||!parts.size)return null;const o=ray.ray.origin,d=ray.ray.direction,h=picker(o.x,o.y,o.z,d.x,d.y,d.z);
+  function hitAt(x,y){setRay(x,y);if(!picker)return null;const o=ray.ray.origin,d=ray.ray.direction,h=picker(o.x,o.y,o.z,d.x,d.y,d.z);
     if(!h)return null;const p=o.clone().addScaledVector(d,h.t);if(h.cut&&clip.x*p.x+clip.y*p.y+clip.z*p.z>clip.w)return null;return {tri:h.tri,part:h.part,point:p}}
   const bedPlane=new THREE.Plane(UP,0);
   function groundAt(){const b=ray.ray.intersectPlane(bedPlane,new V3());return b&&b.distanceTo(allC)<allDiag*1.5?b:null}
@@ -326,8 +338,9 @@ export function createViewport(view,{bed=[256,256,256],zone=null,onPick,onHover,
     const rt=new THREE.WebGLRenderTarget(size,size,{samples:4}),c=cam.clone();c.aspect=1;
     const keep={plate:decor.visible,clip:clip.clone(),zmin:PU.uZmin.value,top:PU.uTop.value,count:paths?paths.geometry.instanceCount:0,travel:travel.visible,dims:dimL.visible,base:MU.uBase.value.clone(),seen:new Map()};
     let x0=Infinity,y0=Infinity,z1=0,x1=-Infinity,y1=-Infinity;
-    for(const [k,p] of parts){keep.seen.set(k,[p.mesh.visible,p.edges.visible]);p.mesh.visible=p.on;p.edges.visible=p.on&&p.edges.visible&&!colour;if(!p.on)continue;
+    for(const [k,p] of parts){keep.seen.set(k,[p.mesh.visible,p.edges.visible]);p.mesh.visible=p.on&&!plot;p.edges.visible=p.on&&p.edges.visible&&!colour;if(!p.on||plot)continue;
       x0=Math.min(x0,p.min[0]);y0=Math.min(y0,p.min[1]);x1=Math.max(x1,p.min[0]+p.size[0]);y1=Math.max(y1,p.min[1]+p.size[1]);z1=Math.max(z1,p.size[2])}
+    if(plot)[x0,y0,x1,y1]=plot.paper;
     const mid=isFinite(x0)?new V3((x0+x1)/2,(y0+y1)/2,z1/2):MC.clone(),r=isFinite(x0)?Math.max(Math.hypot(x1-x0,y1-y0,z1),10):diag;
     decor.visible=false;travel.visible=false;dimL.visible=false;if(colour)MU.uBase.value.set(...hex(colour));clip.set(0,0,0,1e9);PU.uZmin.value=-1;PU.uTop.value=-1;if(paths&&pv)paths.geometry.instanceCount=pv.feat.length;
     const m=new THREE.Matrix4().lookAt(HOME.clone().normalize(),new V3(),UP);c.quaternion.setFromRotationMatrix(m);c.position.copy(mid).addScaledVector(HOME.clone().normalize(),r/2/Math.sin(THREE.MathUtils.degToRad(c.fov/2))*1.05);
@@ -340,5 +353,5 @@ export function createViewport(view,{bed=[256,256,256],zone=null,onPick,onHover,
     redraw();return {rgba:out,w:size,h:size}}
 
   setPlates(1,0,false);retheme();sizeAll();jump(HOME,bedDiag/2,allC);redraw();
-  return {canvas:cv,redraw,setDims,setPlates,addPart,removePart,placePart,setCurrent,setFace,setFaces,setPreview,setLayers,setFeature,setTravel,setMode,setShow,setSection,
+  return {canvas:cv,redraw,setDims,setPlates,addPart,removePart,placePart,setCurrent,setFace,setFaces,setPreview,setLayers,setFeature,setPlot,slidePlot,setTravel,setMode,setShow,setSection,
     setPicker:f=>{picker=f},setTool:t=>{tool=t||null;cv.style.cursor='default'},fit,home,goView,snapshot,retheme,get busy(){return !!tween}}}

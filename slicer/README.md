@@ -14,6 +14,8 @@ What it does that the stock slicer does not:
 - **Several parts, several plates.** Open any number of STL files, copy parts, drag them over the plate, and let
   Arrange spread them out; what does not fit on one plate goes onto the next. Each plate is sliced, previewed,
   saved and sent on its own.
+- **A pen plotter on the same plate.** Press **W** and the A1 draws SVG, DXF, HPGL and pictures with a pen, in a
+  holder this tool also designs. See "Pen plotter".
 - **Live.** Every change re-slices in a worker; the toolpath preview, time and filament follow.
 
 ## Run it
@@ -39,6 +41,7 @@ Without the profile the tool still slices and previews, and says that it cannot 
 | **N** / **Delete** | copy / remove the part in hand |
 | **R** | toolpaths. Layer strip: slider, **↑ ↓** (Shift: 10), "this layer only" |
 | X Y Z | section through model or toolpaths |
+| **W** | pen plotter on or off |
 | **E D T** | face outlines, dimensions, travel moves |
 | **P** | details panel: print summary, settings, model placement, printer |
 | ⌘S / Ctrl S | save the print file of the plate in use (`name.gcode.3mf`). With Shift: one file per plate |
@@ -103,6 +106,44 @@ settings table kept the reference project's six filament rows beside five filame
 source: `bbs_3mf.cpp`, `PresetBundle.cpp`, `Config.cpp`, `Plater.cpp`), the packer refuses to write a table that
 breaks them, and the engine test runs them over a whole file.
 
+## Pen plotter
+
+**W** swaps the parts for a drawing. View, slider (now progress through the drawing), save button and printer block stay.
+
+**Files.** SVG is the best fit: true curves, real size, one pen for each colour. DXF works as well (lines, arcs, circles,
+ellipses, splines, polylines, blocks, units; one pen for each colour or layer). HPGL/PLT too. PNG, JPG and WebP become
+hatching, darker where the picture is. Text must be turned into outlines first. Filled shapes can be hatched.
+
+**Order of a plot**, as the G-code does it:
+
+1. Up 40 mm, X and Y home. Nozzle, extruder and (unless "Warm bed" is set) the bed stay cold; no wiping, no purge line.
+2. Z homes with the nozzle 3 mm in from the plate's **front edge**: a pen hangs in front of the nozzle, so there it is
+   over nothing. The nozzle itself touches the plate, felt by the A1's force sensor.
+3. Optional: the bed is probed under the paper (pen out), else the last saved mesh is used.
+4. The nozzle stops `Nozzle above paper` (12 mm) over the sheet, beeps and waits. The pen is let down until it rests on
+   the paper, and Resume is pressed. That sets the pen's height; nothing is measured. The same at each change of pen.
+   "Time to fit it" can be a fixed wait instead. "Already set" skips it when the pen has not moved since the last plot.
+5. Optional: the paper's corners are shown pen up, then a pass in the air.
+6. It draws: down `Press` below the touch height (the holder's slide takes it up), up `Lift` above it.
+7. Pen up, sheet to the front, a tune, motors off.
+
+**What the A1's hardware does here.** Used: the nozzle's force sensor (Z home, bed mesh), saved bed mesh, vibration
+control, the camera (a frame for every hundredth of the plot), sound, optionally bed heat and the part fan for wet ink.
+Switched off: filament, clog and tangle sensing, which would stop a job that feeds nothing.
+
+**Reach.** The pen sits about 44 mm in front of the nozzle, so a strip at the back stays out of reach: about
+256 × 212 mm is left, A4 on its side less 20 mm at each end. Dashed on the plate; what falls outside is cut and said.
+
+**Holder** (`plot/holder.js`). Two parts, no screws or springs, no supports: a base for the toolhead's front cover
+(1 mm double-sided foam tape), and a carriage on a dovetail rail with a V groove for pens of 6 to 16 mm, held by a
+rubber band round the two ears. The carriage floats up on the paper. For ballpoints a second band from the carriage's ears to
+the base's pulls it down. Fit the base with its lower edge at least 5 mm above the nozzle's tip. Measure `Nozzle to cover
+face` (default 25 is a **guess**: Bambu publishes no drawing of the toolhead), front to back. With `Cover width` given, the base gets
+cheeks and a 3 mm gauge to try first. `Test sheet` draws a cross 20 mm in from the corner; `Correction` X and Y take out what is left.
+
+**Not yet tried on a real A1**: homing at the front edge with a pen on, whether the head stays put during the pause
+(if it does not, use a fixed wait), and the holder's fit. First run: "Pass in the air" on, a hand at the power switch.
+
 ## The A1 profile
 
 The start, end, layer-change and timelapse G-code and the settings table the printer expects come from Bambu
@@ -128,6 +169,12 @@ engine/pack3mf.js   .gcode.3mf: zip, MD5, PNG
 engine/studio.js    the rules Bambu Studio applies before it accepts a print file, and its settings-line format
 engine/job.js       the slicing job as messages (worker.js wraps it): one entry of work per shape, set down per part
 engine/clipper.js  clipper-lib 6.4.2 (BSL-1.0), wrapped as a module by tools/vendor-clipper.mjs
+plot/read.js        drawings in: SVG, DXF, HPGL, pictures to hatching, the test sheet
+plot/plan.js        strokes placed, filled, cut to the paper and the reach, sorted by pen and into a short order
+plot/gcode.js       strokes to A1 G-code, time and preview
+plot/holder.js      the printed pen holder, from a few measurements
+plot/settings.js    the plotter's settings and paper sizes
+plot/ui.js          the plotter's part of the page
 printer/link.js     Printer block: what is there and what is missing, Bambu Connect, direct, save
 printer/bridge.py   helper for the direct route and for finding the printer (Python 3 standard library only)
 ```
@@ -141,8 +188,9 @@ work; per-triangle work uses typed arrays.
 
 ```
 node --test test/engine.test.mjs   # 27 tests on shapes with known answers, arranging, several parts
+node --test test/plot.test.mjs     # 18 tests: drawings in, order, the plot file run on paper, the holder
 python3 test/bridge_test.py        # the helper against a stand-in printer (20 checks)
-node test/page-check.mjs           # the page in headless Chromium: parts, plates, both printer routes (71 checks; needs playwright)
+node test/page-check.mjs           # the page in headless Chromium: parts, plates, the plotter, both printer routes (87 checks; needs playwright)
 ```
 
 ## Publishing as an artifact

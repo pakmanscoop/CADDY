@@ -123,7 +123,7 @@ export function mountPrinter(root,{makeFile,say,store,tool,plate=()=>'auto'}){
     const sent=until(m=>{if(m.ev==='error'&&m.op==='upload')throw new Error(m.message);return m.ev==='uploaded'},600000,'Sending');
     await send({op:'upload',path,name:file.name});const u=await sent;
     const ok=until(m=>{if(m.ev==='error'&&m.op==='print')throw new Error(m.message);return m.ev==='sent'&&m.what==='print'},15000,'Starting');
-    await send({op:'print',name:u.name,title:file.part||file.name,levelling:cfg.levelling,flow:cfg.flow,vibration:cfg.vibration,timelapse:cfg.timelapse,plate:PLATE[plate()]||'auto',ams:cfg.ams===''?null:+cfg.ams});await ok;
+    await send({op:'print',name:u.name,title:file.part||file.name,levelling:cfg.levelling,flow:cfg.flow,vibration:cfg.vibration,timelapse:cfg.timelapse,plate:PLATE[plate()]||'auto',ams:cfg.ams===''?null:+cfg.ams,...file.opts});await ok;
     desktop.fs.rm(path,{force:true}).catch(()=>{});
     return 'Print sent to the printer'}
   const jog=(axis,mm)=>send({op:'gcode',line:`M211 S \nM211 X1 Y1 Z1\nM1002 push_ref_mode\nG91 \nG1 ${axis}${mm.toFixed(1)} F${axis==='Z'?900:3000}\nM1002 pop_ref_mode\nM211 R\n`});

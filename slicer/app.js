@@ -8,9 +8,11 @@ import {SETTINGS,GROUPS,DEFAULTS,FILAMENTS,FEATURES,MACHINE,clampSettings} from 
 import {arrange,plateOrigin,plateAt} from './arrange.js';
 import {pattern} from './engine/infill.js';
 import {mountPrinter} from './printer/link.js';
+import {mountPlot,isDrawing} from './plot/ui.js';
 
-export const TOOL={name:'Slicer A1',v:'V1.2',date:'2026-12-22'};
-const HISTORY=[{v:'V1.2',date:'2026-12-22',note:'Several parts at once: copies, a move tool, automatic arranging over as many plates as it takes, each plate sliced, saved and sent on its own. The printer is found on Wi-Fi'},
+export const TOOL={name:'Slicer A1',v:'V1.3',date:'2026-12-23'};
+const HISTORY=[{v:'V1.3',date:'2026-12-23',note:'Pen plotter (W): SVG, DXF, HPGL and pictures drawn with a pen on the A1, the pen set by touching the paper, a pen for each colour, and a printed pen holder'},
+  {v:'V1.2',date:'2026-12-22',note:'Several parts at once: copies, a move tool, automatic arranging over as many plates as it takes, each plate sliced, saved and sent on its own. The printer is found on Wi-Fi'},
   {v:'V1.1',date:'2026-12-22',note:'Print file opens in Bambu Studio: settings table in the A1’s own shape, checked against Bambu Studio’s rules before saving'},{v:'V1.0',date:'2026-12-22',note:'First version'}];
 
 const $=id=>document.getElementById(id);
@@ -31,7 +33,7 @@ const hot=(()=>{try{return self.claude&&self.claude.hot||null}catch{return null}
 const saved={...(()=>{try{return hot&&hot.data&&hot.data.S||{}}catch{return {}}})(),...store.get(KEY)};
 const S={P:clampSettings(saved.P||{}),colour:/^#[0-9a-f]{6}$/i.test(saved.colour||'')?saved.colour:'#b2401f',
   show:{edges:true,plate:true,travel:false,dims:true,...saved.show},feat:Array.isArray(saved.feat)&&saved.feat.length===FEATURES.length?saved.feat:FEATURES.map(()=>1),
-  panel:{open:false,w:380,...saved.panel},groups:saved.groups||{},lock:saved.lock!==false,tree:{faces:true,paths:false,...saved.tree}};
+  panel:{open:false,w:380,...saved.panel},groups:saved.groups||{},lock:saved.lock!==false,plot:saved.plot===true,tree:{faces:true,paths:false,...saved.tree}};
 let saveT=0;const persist=()=>{clearTimeout(saveT);saveT=setTimeout(()=>store.set(KEY,S),200)};
 try{hot&&hot.snapshot&&hot.snapshot(()=>({S}))}catch{}
 addEventListener('pagehide',()=>store.set(KEY,S));
@@ -46,7 +48,7 @@ const idb={db:null,
 /* ---------- the view ---------- */
 const view=$('view'),corner=$('corner'),bar=$('bar'),BED=MACHINE.bed;
 const meshes=new Map(),parts=[];          /* meshes: id -> {id,name,pos,an,T}, one per file. parts: every part on every plate */
-let M=null,plateNow=0,sel=-1,hov=-1,hovP=null,tool=null,mode='model',uid=0,jobId=0,doneId=0,waiting=false,stats=null,info={},pv=null,layer=0,atTop=true,single=false;
+let plot=null,profile=null,M=null,plateNow=0,sel=-1,hov=-1,hovP=null,tool=null,mode='model',uid=0,jobId=0,doneId=0,waiting=false,stats=null,info={},pv=null,layer=0,atTop=true,single=false;
 const sec={axis:null,at:0,flip:false};
 const byId=id=>parts.find(p=>p.id===id),onPlate=k=>parts.filter(p=>p.plate===k),plates=()=>parts.reduce((n,p)=>Math.max(n,p.plate+1),1);
 const vp=createViewport(view,{bed:BED,zone:MACHINE.wrapZone,onPick:pick,onHover:h=>{const p=h&&tool!=='move'?byId(h.part):null;hover(p,p?p.an.face[h.tri]:-1)},onMove:moved});
@@ -55,7 +57,7 @@ function invert(m){const a=m[0],b=m[1],c=m[2],d=m[4],e=m[5],f=m[6],g=m[8],h=m[9]
   const r=[A*k,(c*h-b*i)*k,(b*f-c*e)*k,0,B*k,(a*i-c*g)*k,(c*d-a*f)*k,0,C*k,(b*g-a*h)*k,(a*e-b*d)*k,0];
   r[3]=-(r[0]*m[3]+r[1]*m[7]+r[2]*m[11]);r[7]=-(r[4]*m[3]+r[5]*m[7]+r[6]*m[11]);r[11]=-(r[8]*m[3]+r[9]*m[7]+r[10]*m[11]);return r}
 /* the pick ray is taken into each part's own space, so a tree is built once per file; the nearest hit wins */
-vp.setPicker((ox,oy,oz,dx,dy,dz)=>{let best=null;
+vp.setPicker((ox,oy,oz,dx,dy,dz)=>{if(plot&&plot.on)return plot.hit(ox,oy,oz,dx,dy,dz);let best=null;
   for(const p of parts){const v=p.inv,h=rayHit(p.T,v[0]*ox+v[1]*oy+v[2]*oz+v[3],v[4]*ox+v[5]*oy+v[6]*oz+v[7],v[8]*ox+v[9]*oy+v[10]*oz+v[11],v[0]*dx+v[1]*dy+v[2]*dz,v[4]*dx+v[5]*dy+v[6]*dz,v[8]*dx+v[9]*dy+v[10]*dz);
     if(h&&(!best||h.t<best.t)){best=h;best.part=p.id;best.cut=p.plate===plateNow}}
   return best});
@@ -93,6 +95,7 @@ function tidy(){const used=[...new Set(parts.map(p=>p.plate))].sort((a,b)=>a-b);
   for(const p of parts){const k=used.indexOf(p.plate);if(k!==p.plate){p.plate=k;seat(p)}}}
 /* after any change to what stands where: the view, the lists and the slice follow */
 function sync(slice=true){
+  if(plot&&plot.on){if(slice)saveScene();return}
   tidy();const k=M?M.plate:0;
   if(k!==plateNow){plateNow=k;stats=null;info={};setPreview(null);shut.clear()}
   vp.setPlates(plates(),plateNow,tool==='move');vp.setCurrent(M?M.id:null,new Set(onPlate(plateNow).map(p=>p.id)));
@@ -137,6 +140,7 @@ function select(i,toggle){if(!M)return;if(toggle&&i===sel)i=-1;const o=sel;sel=i
 function flatten(i,p=M){if(!p||i<0)return;p.q=layFlat(p.q,p.an.faces[i].n);shape(p);sync();vp.fit()}
 /* a click in the view: a face of the part in hand, another part, another plate, or nothing */
 function pick(h,ground){
+  if(plot&&plot.on)return;
   const p=h&&byId(h.part);
   if(p){if(tool==='move'){take(p);return}
     const f=p.an.face[h.tri];if(p!==M){take(p);select(f)}else select(f,true);return}
@@ -149,7 +153,7 @@ let grab=null;
 function setTool(t){tool=t||null;vp.setTool(tool);const b=$('b-move'),on=tool==='move';b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);if(on)hover(null,-1);
   vp.setPlates(plates(),plateNow,on);moveStrip()}
 /* the view reports a part being dragged: dx, dy from where it was taken hold of */
-function moved(id,dx,dy,phase){const p=byId(id);if(!p)return;
+function moved(id,dx,dy,phase){if(plot.on){plot.drag(dx,dy,phase);return}const p=byId(id);if(!p)return;
   if(phase==='start'){take(p);const o=plateOrigin(p.plate,BED);grab={x:p.px+o[0],y:p.py+o[1]};return}
   if(!grab)return;const X=grab.x+dx,Y=grab.y+dy;
   if(phase==='move'){const o=plateOrigin(p.plate,BED);p.px=X-o[0];p.py=Y-o[1];seat(p);moveStrip();return}
@@ -159,7 +163,7 @@ function moved(id,dx,dy,phase){const p=byId(id);if(!p)return;
 /* a part moved by hand stays whole on its plate */
 const onto=(p,x,y)=>{const a=Math.min(p.pl.size[0],BED[0])/2,b=Math.min(p.pl.size[1],BED[1])/2;return [clamp(x,a,BED[0]-a),clamp(y,b,BED[1]-b)]};
 function nudge(dx,dy){if(!M)return;[M.px,M.py]=onto(M,M.px+dx,M.py+dy);seat(M);sync()}
-function moveStrip(){const on=tool==='move';$('s-move').hidden=!on;if(!on)return;
+function moveStrip(){const on=tool==='move'&&!(plot&&plot.on);$('s-move').hidden=!on;if(!on)return;
   $('mn').textContent=M?`${M.name} · X ${M.px.toFixed(1)} · Y ${M.py.toFixed(1)}${plates()>1?' · Plate '+(M.plate+1):''}`:'Move';
   for(const id of ['mturn','mcopy','mdel'])$(id).disabled=!M}
 $('mturn').onclick=()=>{if(!M)return;M.rz=M.rz+90>180?M.rz-270:M.rz+90;shape(M);sync()};
@@ -182,7 +186,7 @@ const engine=(()=>{
   setInterval(()=>{if(w&&ready&&!waiting&&doneId!==jobId&&performance.now()-beat>60000){w.terminate();start();stalled()}},5000);
   return {post(m,tr=[]){if(m.t==='profile')prof=m.prof;beat=performance.now();if(direct)direct(m);else if(w&&ready)w.postMessage(m,tr);else q.push([m,tr])},get inPage(){return !!direct}}})();
 function stalled(){doneId=jobId;stats=null;setPreview(null);statsOut();progress(null);say('Slicing stalled',true);have.geos.clear();have.faces.clear();settledQ.splice(0).forEach(f=>f())}
-function schedule(){waiting=true;clearTimeout(timer);timer=setTimeout(send,80)}
+function schedule(){if(plot&&plot.on)return;waiting=true;clearTimeout(timer);timer=setTimeout(send,80)}
 /* the plate in use goes to the engine: each part by its names and its place, with triangles and face tags only
    where the engine has not seen that name yet */
 function send(){waiting=false;const id=++jobId,list=onPlate(plateNow);
@@ -197,7 +201,7 @@ function send(){waiting=false;const id=++jobId,list=onPlate(plateNow);
   progress('slice',0);engine.post(msg,tr)}
 function onEngine(m){
   if(m.t==='progress'){if(m.id===jobId)progress(m.stage,m.k);return}
-  if(m.t==='done'){if(m.id!==jobId)return;doneId=m.id;healed=0;stats=m.empty?null:m.stats;info=m;setPreview(m.empty?null:m.preview);statsOut();buildTree();progress(null);
+  if(m.t==='done'){if(m.id!==jobId)return;doneId=m.id;healed=0;stats=m.empty?null:m.stats;info=m;if(plot.on){progress(null);if(!waiting)settledQ.splice(0).forEach(f=>f());return}setPreview(m.empty?null:m.preview);statsOut();buildTree();progress(null);
     if(!waiting)settledQ.splice(0).forEach(f=>f());return}
   if(m.t==='file'){const f=files.get(m.id);if(f){files.delete(m.id);f.res(m.bytes)}return}
   if(m.t==='error'){const f=files.get(m.id);if(f&&m.for==='export'){files.delete(m.id);f.rej(new Error(m.message))}
@@ -214,23 +218,26 @@ const safeName=s=>(s.replace(/[^\w\- .]+/g,'_').replace(/^\.+/,'').slice(0,60).t
 /* what a plate's print is called: its first part, how many more there are, and its number when there are several plates */
 function plateName(k=plateNow){const l=onPlate(k);return l.length?l[0].name+(l.length>1?` and ${l.length-1} more`:'')+(plates()>1?` - plate ${k+1}`:''):''}
 /* The print file for the plate in use: waits for the slice to settle, takes the pictures, packs it. */
+const makeBytes=(m,thumbs=m.thumbs)=>new Promise((res,rej)=>{const id=++fileId;files.set(id,{res,rej});engine.post({t:'export',id,...m},Object.values(thumbs).map(t=>t.rgba.buffer))});
 async function makeFile(want='3mf'){
+  if(plot.on)return plot.makeFile(want,safeName);
   if(!onPlate(plateNow).length)throw new Error('No model');await settled();
   if(!stats)throw new Error('Nothing to print');
   if(stats.outside)throw new Error((onPlate(plateNow).length>1?'A part is ':'Model is ')+stats.warn[0]);
   if(want==='3mf'&&!info.profile)throw new Error('A1 profile missing');
   const thumbs={};if(want==='3mf'){const keep=mode;vp.setMode('model');thumbs.plate=vp.snapshot(512,S.colour);thumbs.small=vp.snapshot(128,S.colour);vp.setMode(keep)}
-  const id=++fileId,bytes=await new Promise((res,rej)=>{files.set(id,{res,rej});engine.post({t:'export',id,want,thumbs,colour:S.colour.toUpperCase()},Object.values(thumbs).map(t=>t.rgba.buffer))});
+  const bytes=await makeBytes({want,thumbs,colour:S.colour.toUpperCase()});
   const name=plateName();return {name:safeName(name)+(want==='3mf'?'.gcode.3mf':'.gcode.txt'),bytes,stats,part:name,plate:plateNow}}
 
 /* ---------- preview, layers, modes, section ---------- */
 const lr=$('lr'),lv=$('lv'),sr=$('sr'),sv=$('sv');
-function setPreview(p){pv=p;vp.setPreview(p,plateOrigin(plateNow,BED));const n=p?p.start.length-1:0;lr.max=lv.max=Math.max(1,n);if(atTop||layer>n-1)layer=n-1;$('s-layer').hidden=mode!=='preview'||!pv;layerUI()}
+function setPreview(p){pv=p;vp.setPreview(p,plot.on?[0,0]:plateOrigin(plateNow,BED));const n=p?p.start.length-1:0;lr.max=lv.max=Math.max(1,n);if(atTop||layer>n-1)layer=n-1;$('s-layer').hidden=mode!=='preview'||!pv;layerUI()}
 function layerUI(){if(!pv)return;const n=pv.start.length-1;layer=Math.max(0,Math.min(n-1,layer));atTop=layer===n-1;lr.value=lv.value=layer+1;
+  if(plot.on){$('ln').textContent=plot.line(layer);vp.setLayers(0,layer);return}
   $('ln').textContent=`Layer ${layer+1}/${n} · Z ${pv.z[layer].toFixed(2)} · ${dur(pv.layerTime[layer])}`;vp.setLayers(single?layer:0,layer)}
 lr.oninput=()=>{layer=lr.value-1;layerUI()};lv.oninput=()=>{if(lv.value!==''){layer=lv.value-1;layerUI()}};
 $('lone').onclick=()=>{single=!single;$('lone').classList.toggle('on',single);$('lone').setAttribute('aria-pressed',single);layerUI()};
-function setMode(m){mode=m;vp.setMode(m);const on=m==='preview';$('b-prev').classList.toggle('on',on);$('b-prev').setAttribute('aria-pressed',on);$('s-layer').hidden=!on||!pv;treeMarks();layerUI()}
+function setMode(m){if(plot&&plot.on)m='preview';mode=m;vp.setMode(m);const on=m==='preview';$('b-prev').classList.toggle('on',on);$('b-prev').setAttribute('aria-pressed',on);$('s-layer').hidden=!on||!pv;treeMarks();layerUI()}
 /* the section is set in the plate's own millimetres and cuts the parts of the plate in use */
 const cutAt=()=>vp.setSection(sec.axis,sec.at+(sec.axis==='z'?0:plateOrigin(plateNow,BED)['xy'.indexOf(sec.axis)]),sec.flip);
 function secRange(){if(!sec.axis||!M)return;const k='xyz'.indexOf(sec.axis),lo=M.pl.min[k],hi=lo+M.pl.size[k];
@@ -253,13 +260,14 @@ function magnet(r){const w=document.createElement('span');w.className='h-rng';r.
 magnet(sr);
 
 /* ---------- face strip ---------- */
-function faceStrip(){const on=!!M&&sel>=0;$('s-face').hidden=!on;if(!on)return;
+function faceStrip(){const on=!!M&&sel>=0&&!(plot&&plot.on);$('s-face').hidden=!on;if(!on)return;
   $('fn').textContent=`Face ${sel+1} · ${faceLabel(M,sel)} · ${faceArea(M,sel).toFixed(0)} mm²`;const o=isOpen(M,sel);$('fopen').classList.toggle('on',o);$('fopen').setAttribute('aria-pressed',o)}
 $('fopen').onclick=()=>setOpen(sel,!isOpen(M,sel));$('fflat').onclick=()=>flatten(sel);$('fclr').onclick=()=>select(-1);
 
 /* ---------- navigator: plates and their parts, the faces of the part in hand, the toolpaths ---------- */
 const tree=$('tree'),shut=new Set(),ROWS=12;        /* shut: plates whose arrow was turned from where it starts */
 function buildTree(){
+  if(plot&&plot.on){tree.innerHTML=plot.tree(EYE,EYEOFF)+`<div class="h-tr${S.show.travel?'':' off'}" data-feat="travel"><span class="car"></span><button class="nm"><span class="h-sw" style="background:var(--mute)"></span>Travel<em>${plot.job?(plot.job.stats.travel/1000).toFixed(1)+' m':''}</em></button><button class="eye" title="${S.show.travel?'Hide':'Show'}" aria-label="${S.show.travel?'Hide':'Show'} travel">${S.show.travel?EYE:EYEOFF}</button></div>`;return}
   const defOpen=S.P.faceDefault==='open',n=pv?pv.start.length-1:0,by=stats?stats.byFeature:null,np=plates();
   const car=(id,open)=>`<button class="car${open?' open':''}" data-car="${id}" title="${open?'Collapse':'Expand'}" aria-label="${open?'Collapse':'Expand'}">${CAR}</button>`;
   let h=parts.length?'':`<div class="h-tr off" data-id="none"><span class="car"></span><button class="nm" title="Open STL">No parts</button></div>`;
@@ -280,7 +288,7 @@ function buildTree(){
 function treeMarks(){tree.querySelectorAll('[data-face]').forEach(r=>r.classList.toggle('on',+r.dataset.face===sel));const p=tree.querySelector('[data-id=paths]');if(p)p.classList.toggle('on',mode==='preview')}
 function setFeat(k,on){S.feat[k]=on?1:0;vp.setFeature(k,on);persist()}
 function setTravel(on){S.show.travel=on;vp.setTravel(on);const b=document.querySelector('#tbar [data-tg=travel]');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);persist()}
-tree.addEventListener('click',e=>{const r=e.target.closest('.h-tr');if(!r)return;
+tree.addEventListener('click',e=>{const r=e.target.closest('.h-tr');if(!r)return;if(plot.on&&r.dataset.feat===undefined){plot.treeClick(r);return}
   const car=e.target.closest('.car[data-car]');
   if(car&&car.dataset.car.startsWith('plate')){const k=+car.dataset.car.slice(5);if(shut.has(k))shut.delete(k);else shut.add(k);buildTree();return}
   if(car){S.tree[car.dataset.car]=!S.tree[car.dataset.car];persist();buildTree();return}
@@ -313,7 +321,7 @@ $('b-save').onclick=e=>e.shiftKey?saveAll():saveFile();
 $('b-send').onclick=()=>{panel(true);$('printer').scrollIntoView({block:'start',behavior:'smooth'})};
 async function saveFile(){try{say('Packing');const f=await makeFile('3mf');const how=await printer.save(f);if(how)say(how)}catch(e){say(e.message,true)}}
 /* every plate, one print file each (Shift with the save button, or Ctrl+Shift+S) */
-async function saveAll(){const back=M,n=plates();let done=0;
+async function saveAll(){if(plot.on)return saveFile();const back=M,n=plates();let done=0;
   try{for(let k=0;k<n;k++){const p=onPlate(k)[0];if(!p)continue;take(p);say(`Packing plate ${k+1} of ${n}`);const f=await makeFile('3mf');if(await printer.save(f)!=='')done++}
     say(`${done} print file${done===1?'':'s'} saved`)}
   catch(e){say(e.message,true)}
@@ -322,22 +330,34 @@ async function saveAll(){const back=M,n=plates();let done=0;
 /* ---------- files ---------- */
 /* Opening files adds their parts to what is on the plates; the sample block makes way for the first real file. */
 async function loadFiles(list){
+  const dr=list.filter(f=>isDrawing(f.name));if(dr.length){if(await plot.load(dr[0]))await setPlot(true);return}
+  if(plot.on)await setPlot(false);
   let last=null,n=0;
   for(const f of list){
     let pos;try{pos=parseSTL(await f.arrayBuffer())}catch(e){say('Not an STL file',true);continue}
     if(!pos||pos.length<9){say('No triangles in file',true);continue}
-    if(!n++&&parts.length&&parts.every(p=>p.mesh==='sample')){for(const p of parts.splice(0))vp.removePart(p.id);meshes.delete('sample');M=null;sel=-1;hovP=null;hov=-1}
-    const id='m'+Date.now().toString(36)+(++uid),mesh=addMesh(id,f.name.replace(/\.stl$/i,''),pos),p=newPart(mesh);
-    if(parts.length>1)findRoom(p);idb.put('mesh:'+id,pos.buffer.slice(0));last=p}
+    n++;last=addPart(f.name.replace(/\.stl$/i,''),pos)}
   if(!last)return;
   take(last);sync();setMode('model');if(n>1)vp.home();else vp.fit()}
 const loadFile=f=>loadFiles([f]);
+function addPart(name,pos){
+  if(parts.length&&parts.every(p=>p.mesh==='sample')){for(const p of parts.splice(0))vp.removePart(p.id);meshes.delete('sample');M=null;sel=-1;hovP=null;hov=-1}
+  const id='m'+Date.now().toString(36)+(++uid),p=newPart(addMesh(id,name,pos));if(parts.length>1)findRoom(p);idb.put('mesh:'+id,pos.buffer.slice(0));return p}
+
+/* ---------- the pen plotter (W): the same plate, view, save button and printer, with a drawing in place of the parts ---------- */
+async function setPlot(on){
+  if(on===plot.on)return;const b=$('b-plot');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);$('app').classList.toggle('plotting',on);S.plot=on;persist();
+  if(on){back={mode,tool};select(-1);hover(null,-1);setTool(null);if(sec.axis)setSection(null);clearTimeout(timer);waiting=false;vp.setPlates(1,0,false);vp.setTool('move');for(let k=0;k<8;k++)vp.setFeature(k,true);
+    await plot.set(true);setMode('preview');if(!plot.src)setPreview(null);buildTree();statsOut();vp.home()}
+  else{await plot.set(false);atTop=true;setTool(null);FEATURES.forEach((_,k)=>vp.setFeature(k,!!S.feat[k]));setPreview(null);stats=null;setMode(back.mode);plateNow=-1;sync();vp.fit()}}
+let back={mode:'model'};
+$('b-plot').onclick=()=>setPlot(!plot.on);
 $('file').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)loadFiles(fs)};
 let dragN=0;
 view.addEventListener('dragenter',e=>{e.preventDefault();dragN++;view.classList.add('drag')});
 view.addEventListener('dragover',e=>e.preventDefault());
 view.addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;view.classList.remove('drag')}});
-view.addEventListener('drop',e=>{e.preventDefault();dragN=0;view.classList.remove('drag');const all=[...e.dataTransfer.files],stl=all.filter(x=>/\.stl$/i.test(x.name));if(stl.length||all.length)loadFiles(stl.length?stl:all.slice(0,1))});
+view.addEventListener('drop',e=>{e.preventDefault();dragN=0;view.classList.remove('drag');const all=[...e.dataTransfer.files],stl=all.filter(x=>/\.stl$/i.test(x.name)||isDrawing(x.name));if(stl.length||all.length)loadFiles(stl.length?stl:all.slice(0,1))});
 
 /* ---------- details panel ---------- */
 const app=$('app'),side=$('side'),ptg=$('ptg'),narrow=matchMedia('(max-width:860px)');
@@ -432,7 +452,7 @@ function buildModelRows(){const R=$('mrows');
 
 /* ---------- print summary ---------- */
 let warned='';
-function statsOut(){const d=$('stats'),row=(k,v,u='')=>`<dt>${k}</dt><dd>${v}${u?`<i>${u}</i>`:''}</dd>`,list=onPlate(plateNow),np=plates();let h='';const warn=[];
+function statsOut(){if(plot&&plot.on)return;const d=$('stats'),row=(k,v,u='')=>`<dt>${k}</dt><dd>${v}${u?`<i>${u}</i>`:''}</dd>`,list=onPlate(plateNow),np=plates();let h='';const warn=[];
   if(np>1)h+=row('Plate',`${plateNow+1} of ${np} · ${list.length} part${list.length>1?'s':''}`);
   if(stats){h+=row('Time',dur(stats.total))+row('Filament',`${(stats.mm/1000).toFixed(2)}<i>m</i> ${stats.grams.toFixed(1)}`,'g')+row('Layers',`${stats.layers} · ${S.P.layerHeight.toFixed(2)}`,'mm');warn.push(...stats.warn.map(w=>(list.length>1?'A part is ':'Model is ')+w))}
   if(M){h+=row('Size',M.pl.size.map(v=>v.toFixed(1)).join(' × '),'mm')+row('Volume',(M.pl.volume/1000).toFixed(2),'cm³');
@@ -450,6 +470,9 @@ addEventListener('keydown',e=>{
   if((e.metaKey||e.ctrlKey)&&k==='s'){e.preventDefault();if(e.shiftKey)saveAll();else saveFile();return}
   if((e.metaKey||e.ctrlKey)&&k==='o'){e.preventDefault();$('file').click();return}
   if(typing||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(k==='w'){setPlot(!plot.on);return}
+  if(plot.on&&k.startsWith('arrow')&&!e.target.matches('input')){e.preventDefault();const s=e.shiftKey?10:1;plot.nudge(k==='arrowleft'?-s:k==='arrowright'?s:0,k==='arrowdown'?-s:k==='arrowup'?s:0);return}
+  if(plot.on&&!'fhpt'.includes(k))return;
   const [fp,fi]=sel>=0?[M,sel]:[hovP,hov];
   if(k==='f')vp.fit();else if(k==='h')vp.home();else if(k==='p')panel(!S.panel.open);else if(k==='r')setMode(mode==='preview'?'model':'preview');
   else if(k==='e')toggle('edges');else if(k==='t')toggle('travel');else if(k==='d')toggle('dims');
@@ -462,6 +485,8 @@ addEventListener('keydown',e=>{
   else if((k==='arrowup'||k==='arrowdown')&&mode==='preview'&&pv&&!e.target.matches('input')){e.preventDefault();layer+=(k==='arrowup'?1:-1)*(e.shiftKey?10:1);layerUI()}});
 
 /* ---------- start ---------- */
+plot=mountPlot({vp,prm,choice,esc,dur,say,store,idb,makeBytes,title:TOOL.name,P:()=>S.P,prof:()=>profile,preview:p=>setPreview(p),changed:()=>buildTree(),whole:()=>{atTop=true},save:f=>printer.save(f),
+  addParts:async list=>{await setPlot(false);let p=null;for(const q of list)p=addPart(q.name,q.pos);take(p);sync();setMode('model');vp.home();say(`${list.length} parts added`)}});
 buildPanel();buildModelRows();
 const printer=mountPrinter($('printer'),{makeFile,say,store,tool:TOOL,plate:()=>S.P.bedType});
 for(const k of ['edges','plate','dims'])toggle(k,S.show[k]);
@@ -480,10 +505,10 @@ panel(S.panel.open);moveStrip();
     if(old&&old.pos&&old.pos.byteLength>=36){const id='m'+Date.now().toString(36),name=old.name||'Part';M=newPart(addMesh(id,name,new Float32Array(old.pos)),job&&job.name===name?job:{});
       await idb.put('mesh:'+id,old.pos);idb.del('mesh');idb.del('job')}
     else M=newPart(addMesh('sample','Sample block',sampleBlock()),job&&job.name==='Sample block'?job:{})}
-  plateNow=-1;sync();vp.fit();
-  try{const r=await fetch(new URL('./profiles/bambu-a1.json',import.meta.url));if(!r.ok)throw new Error(r.status);engine.post({t:'profile',prof:await r.json()});schedule()}
+  plateNow=-1;sync();vp.fit();if(S.plot)await setPlot(true);
+  try{const r=await fetch(new URL('./profiles/bambu-a1.json',import.meta.url));if(!r.ok)throw new Error(r.status);profile=await r.json();engine.post({t:'profile',prof:profile});if(plot.on)plot.plan();else schedule()}
   catch(e){console.warn('A1 profile not loaded:',e.message)}
 })();
 /* for tests and the console */
-window.slicer={get state(){return {S,M,parts,plates:plates(),plateNow,tool,stats,info,mode,layer,sel,hov,jobId,doneId,inPage:engine.inPage}},vp,makeFile,saveAll,settled,select,setOpen,setMode,setP,setTool,
+window.slicer={get state(){return {S,M,parts,plates:plates(),plateNow,tool,stats,info,mode,layer,sel,hov,jobId,doneId,inPage:engine.inPage}},vp,makeFile,saveAll,settled,select,setOpen,setMode,setP,setTool,setPlot,plot,
   loadFile,loadFiles,take,copyPart,removePart,arrangeAll,nudge,moved};

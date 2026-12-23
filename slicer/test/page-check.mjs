@@ -13,6 +13,7 @@ import {fileURLToPath} from 'node:url';
 import {inflateRawSync} from 'node:zlib';
 import {createSocket} from 'node:dgram';
 import {serve} from './serve.mjs';
+import {fileFaults} from '../engine/studio.js';
 
 const require=createRequire(import.meta.url);
 let chromium;try{({chromium}=require('playwright'))}catch{({chromium}=createRequire(process.env.PLAYWRIGHT_DIR||'/opt/node-tools/node_modules/')('playwright'))}
@@ -192,7 +193,39 @@ try{
   ok(m.layers===50&&near(m.parts[0].x,128,1e-6)&&near(m.parts[0].y,128,1e-6),'a file opened onto the empty plate stands in the middle');
   await pg.context().close();
 
-  /* ---- 11. as the desktop app: Bambu Connect, then direct to the stand-in printer ---- */
+  /* ---- 11. the pen plotter ---- */
+  {let pg;pg=await open();await settle(pg);const parts0=await state(pg);
+  const drop=(name,text,type='')=>pg.setInputFiles('#file',{name,mimeType:type||'text/plain',buffer:Buffer.from(text)});
+  const plotted=()=>pg.evaluate(()=>{const p=window.slicer.plot,j=p.job;return {on:p.on,place:{...p.S.place},stats:j&&j.stats,text:document.getElementById('ln').textContent,stats2:document.getElementById('stats').textContent,sum:document.getElementById('sum').textContent,rows:[...document.querySelectorAll('#tree [data-pen]')].map(r=>r.dataset.pen)}});
+  await drop('Rings.svg','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" width="120mm" height="80mm"><circle cx="40" cy="40" r="30" fill="none" stroke="#d81e5b"/><circle cx="80" cy="40" r="30" fill="none" stroke="#1a1814"/></svg>');
+  await pg.waitForFunction(()=>window.slicer.plot.on&&window.slicer.plot.job);await pg.waitForTimeout(500);let w=await plotted();
+  ok(near(w.stats.ink,2*2*Math.PI*30,0.6)&&w.stats.strokes===2&&w.rows.join()==='#d81e5b,#1a1814','dropping an SVG opens the plotter: two rings at their real size, a pen for each colour');
+  ok(await pg.evaluate(()=>['b-move','b-arr','b-prev','lone'].every(i=>!document.getElementById(i).offsetWidth)&&document.getElementById('b-plot').getAttribute('aria-pressed')==='true'),'the tools for parts step aside');await shot(pg,'10-plot');
+  await pg.keyboard.press('ArrowRight');await pg.waitForFunction(x=>window.slicer.plot.job.stats.bounds[0]>x+0.9,w.stats.bounds[0]);ok(true,'an arrow key moves the drawing 1 mm');
+  const at=await pg.evaluate(()=>{const j=window.slicer.plot.job.stats.bounds;return [j[0],j[1],j[2],j[3]]}),mid=await pg.evaluate(()=>{const c=document.querySelector('#view canvas').getBoundingClientRect();for(let y=c.top+150;y<c.bottom-150;y+=12)for(let x=c.left+200;x<c.right-200;x+=12)if(!document.elementFromPoint(x,y).closest('.h-ov')){return [c.left+c.width/2,c.top+c.height/2]}});
+  await pg.mouse.move(mid[0],mid[1]);await pg.mouse.down();await pg.mouse.move(mid[0]+30,mid[1],{steps:4});await pg.mouse.up();await pg.waitForTimeout(300);
+  w=await plotted();ok(Math.hypot(w.stats.bounds[0]-at[0],w.stats.bounds[1]-at[1])>3&&near(w.stats.bounds[2]-w.stats.bounds[0],at[2]-at[0],0.01),'dragging the drawing slides it over the paper');
+  await pg.click('#tree [data-pen="#d81e5b"] .eye');await pg.waitForFunction(()=>window.slicer.plot.job.stats.strokes===1);ok(true,'a pen left out is not drawn');await pg.click('#tree [data-pen="#d81e5b"] .eye');
+  await setRange(pg,'lr',1);ok(/^5\d? % · #d81e5b/.test((await plotted()).text)||/#d81e5b/.test((await plotted()).text),'the slider runs through the drawing: '+(await plotted()).text);
+  const [pd]=await Promise.all([pg.waitForEvent('download'),pg.click('#b-save')]);const pz=unzip(readFileSync(await pd.path())),pgc=pz['Metadata/plate_1.gcode'].toString();
+  ok(pd.suggestedFilename()==='Rings - pen plot.gcode.3mf'&&fileFaults(pz).length===0,'the plot saves as a print file that passes Bambu Studio’s own rules');
+  ok(!/^M10[49] S[1-9]/m.test(pgc)&&!/^G1 .*E/m.test(pgc)&&(pgc.match(/^M400 U1/gm)||[]).length===2,'it never heats or feeds, and stops once for each pen');
+  ok(pz['Metadata/plate_1.png'].length>1000,'its picture is drawn for the printer’s screen');
+  await drop('Plate.dxf','0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nCUT\n10\n0\n20\n0\n11\n400\n21\n0\n0\nLINE\n8\nFOLD\n10\n0\n20\n0\n11\n0\n21\n100\n0\nENDSEC\n0\nEOF\n');
+  await pg.waitForFunction(()=>window.slicer.plot.src.name==='Plate');await pg.waitForTimeout(300);w=await plotted();ok(w.place.w<=256&&w.stats.bounds[2]<=256&&!w.sum,'a DXF wider than the reach comes in smaller, whole');
+  await pg.evaluate(()=>window.slicer.plot.setK('penBy','layer'));await pg.waitForTimeout(200);ok((await plotted()).rows.join()==='CUT,FOLD','a pen for each layer');
+  /* a picture: left half black */
+  const png=await pg.evaluate(()=>{const c=document.createElement('canvas');c.width=60;c.height=40;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,60,40);x.fillStyle='#000';x.fillRect(0,0,30,40);return c.toDataURL('image/png').split(',')[1]});
+  await pg.setInputFiles('#file',{name:'Half.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});await pg.waitForFunction(()=>window.slicer.plot.src.name==='Half');await pg.waitForTimeout(500);
+  w=await plotted();ok(w.stats.strokes>50&&near((w.stats.bounds[2]-w.stats.bounds[0])/w.place.w,0.5,0.03),'a picture becomes hatching where it is dark');await shot(pg,'10-plot-picture');
+  await drop('Bad.svg','<svg xmlns="http://www.w3.org/2000/svg"><text>hi</text></svg>');await pg.waitForTimeout(300);ok((await pg.evaluate(()=>document.getElementById('corner').textContent))!=='mm · Z up'&&(await pg.evaluate(()=>window.slicer.plot.src.name))==='Half','a drawing with only text in it says so and changes nothing: '+await pg.evaluate(()=>document.getElementById('corner').textContent));
+  await pg.waitForTimeout(400);await pg.reload();await pg.waitForFunction(()=>window.slicer&&window.slicer.plot.on&&window.slicer.plot.job&&window.slicer.plot.job.settings);ok((await pg.evaluate(()=>window.slicer.plot.src.name))==='Half','a reload brings the plot back');
+  await pg.keyboard.press('w');await settle(pg);await pg.waitForFunction(()=>window.slicer.state.stats);const after=await state(pg);
+  ok(after.stats.layers===parts0.stats.layers&&near(after.stats.total,parts0.stats.total,1e-6)&&after.mode==='model','W goes back to the parts, sliced as before');
+  await pg.keyboard.press('w');await pg.waitForTimeout(200);await pg.evaluate(()=>document.getElementById('h-add').click());await pg.waitForFunction(()=>!window.slicer.plot.on&&window.slicer.state.parts.length===2);await settle(pg);await pg.waitForFunction(()=>window.slicer.state.stats);
+  const hs=await scene(pg);ok(hs.parts.map(p=>p.name).join()==='Pen holder base,Pen holder carriage'&&hs.warn===''&&hs.grams>5&&hs.grams<25,`the pen holder lands on the plate ready to print (${hs.grams.toFixed(1)} g)`);await shot(pg,'10-holder');await pg.context().close();}
+
+  /* ---- 12. as the desktop app: Bambu Connect, then direct to the stand-in printer ---- */
   const home=join(work,'home'),tmp=join(work,'tmp');mkdirSync(home);mkdirSync(tmp);const ran=[],procs=new Map();
   pg=await open({},async pg=>{
     await pg.exposeFunction('__fsWrite',(p,b64)=>{mkdirSync(dirname(p),{recursive:true});writeFileSync(p,Buffer.from(b64,'base64'))});

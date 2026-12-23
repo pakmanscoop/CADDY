@@ -10,7 +10,8 @@
                                                            origin sits on the plate. keep lists every pair
                                                            still in use, on any plate; the rest is dropped.
      {t:'slice', id, mesh?:{v,pos}, tags?:{v,tag}, P, height, colour}      one part, already in plate coordinates
-     {t:'export', id, want:'3mf'|'gcode', thumbs, colour}   pack the last result
+     {t:'export', id, want:'3mf'|'gcode', thumbs, colour, job?}   pack the last result, or the job given with it
+                                                           ({text, settings, stats, P}: a pen plot, made on the page)
    Messages out: progress, done (stats + preview buffers), file, error.
    A newer 'slice' cancels the one running. Work is kept in three stages (outlines, toolpaths, G-code). The first
    two are kept for each geo#face in its own frame, so a speed change re-writes the G-code only, a wall change
@@ -43,7 +44,7 @@ export function compose(list,n){
 
 /* post(message, transfer): where results go. breathe(): resolves once newer messages have had a chance to arrive. */
 export function createEngine(post,breathe){
-  let prof=null,latest=0,last=null;const geos=new Map(),ents=new Map(),one={geo:'',face:'',pos:null,tag:null};
+  let prof=null,latest=0,kept=null;const geos=new Map(),ents=new Map(),one={geo:'',face:'',pos:null,tag:null};
 
   async function run(m){
     const id=m.id,P=m.P,t0=performance.now();let list=m.parts,keep=m.keep;
@@ -59,7 +60,7 @@ export function createEngine(post,breathe){
     if(es.some(e=>!e.tag||!geos.has(e.geo)))throw new Error('a part reached the slicer without its mesh');
     const say=(s,k)=>post({t:'progress',id,stage:s,k});
     const plans=list.map(p=>layerPlan(p.height,P.firstLayerHeight,P.layerHeight)),plan=plans.reduce((a,b)=>b.length>a.length?b:a,[]);
-    if(!plan.length){last=null;post({t:'done',id,empty:true});return}
+    if(!plan.length){kept=null;post({t:'done',id,empty:true});return}
     const uniq=[...new Set(es)],planOf=new Map(es.map((e,k)=>[e,plans[k]]));              /* copies share one entry */
     /* a: outlines */
     const ka=e=>[P.layerHeight,P.firstLayerHeight,planOf.get(e).length].join('|');
@@ -80,9 +81,9 @@ export function createEngine(post,breathe){
     say('gcode',0);await breathe();if(id!==latest)return;
     const c=compose(list.map((p,k)=>({x:p.x||0,y:p.y||0,layers:es[k].b.layers})),plan.length);
     const g=makeGcode({layers:c.layers,plan,P,prof,colour:m.colour,boxes:c.boxes});
-    if(!g){last=null;post({t:'done',id,empty:true});return}
+    if(!g){kept=null;post({t:'done',id,empty:true});return}
     g.stats.parts=list.map((p,k)=>({name:p.name||'part',bounds:c.boxes[k]})).filter(o=>isFinite(o.bounds[0]));
-    last={id,P,text:g.text,settings:g.settings,stats:g.stats,colour:m.colour};
+    kept={id,P,text:g.text,settings:g.settings,stats:g.stats,colour:m.colour};
     const pv=g.preview,seg=pv.seg.slice(),feat=pv.feat.slice();
     post({t:'done',id,stats:g.stats,dropped:uniq.reduce((a,e)=>a+e.b.dropped,0),ms:performance.now()-t0,size:g.text.length,profile:!!prof,
       preview:{seg,feat,start:pv.start,travel:pv.travel,travelStart:pv.travelStart,layerTime:pv.layerTime,z:pv.z}},
@@ -93,10 +94,10 @@ export function createEngine(post,breathe){
       if(m.t==='profile')prof=m.prof;
       else if(m.t==='slice'){latest=m.id;await run(m)}
       else if(m.t==='export'){
-        if(!last)throw new Error('nothing sliced yet');
+        const last=m.job||kept;if(!last)throw new Error('nothing sliced yet');
         if(m.want==='gcode'){const bytes=new TextEncoder().encode(last.text);post({t:'file',id:m.id,want:m.want,bytes},[bytes.buffer]);return}
         if(!last.settings)throw new Error('the A1 profile is missing, so no print file can be made');
         const th={};for(const k of Object.keys(m.thumbs||{})){const x=m.thumbs[k];th[k]=x.rgba?await png(x.rgba,x.w,x.h):x}
         const bytes=await pack3mf({gcode:last.text,settings:last.settings,stats:last.stats,P:last.P,colour:m.colour||last.colour,thumbs:th});
-        post({t:'file',id:m.id,want:m.want,sliceId:last.id,bytes},[bytes.buffer])}}
+        post({t:'file',id:m.id,want:m.want,sliceId:last.id??null,bytes},[bytes.buffer])}}
     catch(err){post({t:'error',id:m.id,for:m.t,message:String(err&&err.message||err)})}}}
