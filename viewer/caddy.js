@@ -10,7 +10,7 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 export {THREE};
-export const VERSION='1.8.0';
+export const VERSION='1.8.1';
 /* Self-update. Pages import caddy3d@1, and browsers may keep that copy for up to 7 days. When loaded from that URL,
    ask the CDN for viewer/version.js (tiny, never browser-cached) and, if a newer 1.x exists, mount with that exact version. */
 const CDN='https://cdn.jsdelivr.net/npm/caddy3d@',ALIAS=import.meta.url.startsWith(CDN+'1/');
@@ -777,7 +777,7 @@ $('ptr').addEventListener('click',e=>{if(e.target.closest('#ptrash')){PS.trash=!
 /* ---------- export: binary STL of a part, one member of a group, a whole group, or everything shown ----------
    Y-up model coordinates become Z up (x, -z, y), lowest point on z = 0; a single member is centred on x/y. */
 async function saveBlob(blob,name,msg){const dl=window.claude&&window.claude.use?await window.claude.use('downloads').catch(()=>null):null;
-  try{if(dl&&dl.save)await dl.save(blob,{filename:name});else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}msg('Saved '+name)}catch(e){msg('Download blocked here: '+(e&&e.message||e))}}
+  try{if(dl&&dl.save)await dl.save({filename:name,data:blob});else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}msg('Saved '+name)}catch(e){const c=e&&e.code;msg(c==='declined'?'Download cancelled.':c==='rate_limited'?'Another download is waiting. Try again in a moment.':'Download blocked here: '+(e&&e.message||e))}}
 function stlOf(cs,centre){let n=0;for(const c of cs){const g=c.geo;n+=((g.index?g.index.count:g.attributes.position.count)/3)|0}
   const bb=new THREE.Box3(),tb=new THREE.Box3();for(const c of cs){c.mesh.updateWorldMatrix(true,false);if(!c.geo.boundingBox)c.geo.computeBoundingBox();bb.union(tb.copy(c.geo.boundingBox).applyMatrix4(c.mesh.matrixWorld))}
   const cx=centre?(bb.min.x+bb.max.x)/2:0,cz=centre?(bb.min.z+bb.max.z)/2:0,y0=bb.min.y;
@@ -1123,7 +1123,7 @@ $('fblist').addEventListener('click',async e=>{const b=e.target.closest('[data-f
     try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);flMsg('Sheet copied. Paste it in the thread.')}catch(_){flMsg('Clipboard blocked here. Use Save.')}}
   else if(f==='save'){const c=await roundSheet();const blob=await new Promise(r=>c.toBlob(r,'image/png'));const name=`${(MODEL.name||'model').replace(/[^\w-]+/g,'-')}-feedback-${LAST?LAST.v:''}.png`;
     const dl=window.claude&&window.claude.use?await window.claude.use('downloads').catch(()=>null):null;
-    try{if(dl&&dl.save)await dl.save(blob,{filename:name});else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}flMsg('Saved '+name)}catch(_){flMsg('Download blocked here.')}}
+    try{if(dl&&dl.save)await dl.save({filename:name,data:blob});else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}flMsg('Saved '+name)}catch(_){flMsg('Download blocked here.')}}
   else if(f==='clear'){const done=FB.round.some(isDone);if(!done&&!b.dataset.sure){b.dataset.sure='1';b.lastChild.textContent='Sure?';flMsg('Click again to clear all notes.');return}
     const old=FB.round.filter(it=>!done||isDone(it));FB.round=FB.round.filter(it=>done&&!isDone(it));saveRound();fbBadge();fbList(true);placePins();old.forEach(syncDel);if(done)flMsg('Done notes cleared.')}});
 const openItems=()=>FB.round.map((it,i)=>({...it,n:i+1})).filter(it=>!isDone(it));
