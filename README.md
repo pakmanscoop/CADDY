@@ -46,3 +46,7 @@ Claude's artifact pages only allow scripts from known CDN paths: `cdn.jsdelivr.n
 4. Open pages switch on their next load: the viewer imports `caddy3d@1/viewer/version.js` (30 s cache) and mounts the newer exact version if there is one.
 
 If a page can't use the CDN, `python3 tools/inline.py page.html out.html` makes a self-contained copy with the viewer inlined.
+
+## Also here: Slicer A1
+
+`slicer/` is a separate browser tool: an STL slicer for the Bambu Lab A1 with CADDY-style navigation, per-axis control, faces that can be left open to show the infill, and a printer link. It is not part of the npm package. See `slicer/README.md`.

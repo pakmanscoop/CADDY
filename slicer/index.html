@@ -1,0 +1,249 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Slicer A1</title>
+<meta name="hash-tool-style" content="S4 2026-12-17"><meta name="tool-version" content="V1.3 2026-12-23">
+<meta name="claude:search" content="STL slicer for the Bambu Lab A1: layer and line control per axis, infill cell size in X, Y and Z, faces marked open to show the infill or covered, several parts arranged over as many plates as it takes, toolpath preview, print file for Bambu Connect and direct printer control over Wi-Fi.">
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNi4zMjMgMzIiIHdpZHRoPSIzNi4zMjMiIGhlaWdodD0iMzIiPjxnIGZpbGw9IiMwMDAiPjxjaXJjbGUgY3g9IjguNzA0IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMjAuMTQ5IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMzEuNTk0IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iNi43MTYiIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIxOC4xNjEiIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIyOS42MDciIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSI0LjcyOSIgY3k9IjI3LjI3MSIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIxNi4xNzQiIGN5PSIyNy4yNzEiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMjcuNjE5IiBjeT0iMjcuMjcxIiByPSI0LjcyOSIvPjwvZz48L3N2Zz4="><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+<style>/* Hash tools tokens, S2 2026-12-17. Paste as the first <style> block of a tool. Change values here only. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f2efe7,#100e0a); /* Ground: Page ground and overlay boxes. Bone. */
+  --view:light-dark(#e9e5da,#17140f); /* Work area: The model, drawing or canvas. One step darker than the ground. */
+  --ink:light-dark(#1a1814,#f2efe7); /* Ink: Text, icons, lines. Fill of active toggles and selected rows. */
+  --mute:light-dark(#8a8375,#9a9384); /* Mute: Labels, units, counts, off toggles. Small uppercase only. */
+  --gridc:light-dark(#d3cdbf,#2c2820); /* Grid: Grid and construction lines inside the work area. */
+  --acc:light-dark(#b2401f,#b2401f); /* Accent: Hover, selection, focus, pivot, measurements. Never a big fill. */
+  --rule:light-dark(rgba(26,24,20,.45),rgba(242,239,231,.3)); /* Hairline colour */
+  --glitch-yellow:#e3b505;
+  --glitch-teal:#17a2a2;
+  --glitch-magenta:#d81e5b;
+  --glitch-green:#3da35d;
+  --glitch-blue:#2660a4;
+  --glitch-violet:#7b4fbf;
+  --axis-x:var(--glitch-magenta);--axis-y:var(--glitch-green);--axis-z:var(--glitch-blue);
+  --hair:0.5px; /* Hairline: Every border and divider. */
+  --toolbar:26px; /* Toolbar height: The bottom-left strip of icon toggles. */
+  --icon-btn:28px; /* Icon button width: Each button in the toolbar and strips. */
+  --icon:14px; /* Icon: Line icons, stroke 1.2 to 1.4. */
+  --strip:28px; /* Context strip: The mode controls above the toolbar. */
+  --row:32px; /* List row: Navigator rows and number boxes. */
+  --btn:34px; /* Text button: Export, language and other worded actions. */
+  --navigator:232px; /* Navigator width: The top-left list. */
+  --panel:380px; /* Details panel width: Default width; people can drag it 300 px to 60%. */
+  --space-inset:10px; /* Overlay inset: Gap between the work area edge and every overlay. */
+  --space-block-y:18px; /* Block padding, top: Top and bottom padding of a details-panel block. */
+  --space-block-x:20px; /* Block padding, side: Side padding of a details-panel block. */
+  --fs:13px; /* Base text: Body text and values. Every other size follows it. */
+  --space-1:4px;--space-2:8px;--space-3:12px;
+  --font-mono:"Source Code Pro",ui-monospace,"SF Mono",Menlo,monospace;
+}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}</style>
+<style>/* Hash tools components, S4 2026-12-17. Paste after tokens.css. */
+/* Hash tools: component styles. Values come from tokens.css only. */
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.5 var(--font-mono);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+.h-pad{padding:var(--space-block-y) var(--space-block-x)}
+.h-row{display:flex;gap:var(--space-2);align-items:center;flex-wrap:wrap}
+.h-view{position:relative;background:var(--view);overflow:hidden;user-select:none}
+.h-view.grid{background-image:linear-gradient(var(--gridc) 1px,transparent 1px),linear-gradient(90deg,var(--gridc) 1px,transparent 1px);background-size:40px 40px}
+
+/* Overlay box */
+.h-ov{position:absolute;background:color-mix(in srgb,var(--bg) 92%,transparent);border:var(--hair) solid var(--rule)}
+.h-ov.static{position:relative;display:inline-flex}
+.h-ov button{background:none;border:0;cursor:pointer;color:inherit;padding:0}
+.h-corner{position:absolute;right:var(--space-inset);bottom:calc(var(--space-inset) + 34px);font-size:10.5px;letter-spacing:.12em;color:var(--mute);text-transform:uppercase}
+
+/* Toolbar + icon buttons */
+.h-tbar{display:flex;align-items:stretch}
+.h-tbar button{width:var(--icon-btn);height:var(--toolbar);display:grid;place-items:center;font-size:11px;font-weight:600}
+.h-tbar button+button{border-left:var(--hair) solid var(--rule)}
+.h-tbar i{width:5px;border-left:var(--hair) solid var(--rule);border-right:var(--hair) solid var(--rule);background:var(--view)}
+.h-tbar button[data-ax]{box-shadow:inset 0 -2px 0 var(--c)}
+.h-tbar button.on[data-ax],.h-tbar button.act.on{background:var(--ink);color:var(--bg)}
+.h-tbar button[data-tg]:not(.on){color:var(--mute);opacity:.5}
+.h-tbar button:hover{color:var(--acc)}
+.h-ov button:focus-visible,.h-side button:focus-visible,.h-side input:focus-visible,.h-btn:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+
+/* Context strip */
+.h-strip{display:flex;align-items:center;height:var(--strip);font-size:11px}
+.h-strip>span{padding:0 8px;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.h-strip input[type=range]{width:120px;height:26px;margin:0 6px;accent-color:var(--ink)}
+.h-strip input[type=number]{width:62px;height:26px;border:0;border-left:var(--hair) solid var(--rule);background:transparent;text-align:right;padding:0 4px;font-size:12px;font-variant-numeric:tabular-nums}
+.h-strip em{font-style:normal;color:var(--mute);padding:0 6px 0 2px}
+.h-strip button{width:28px;height:28px;display:grid;place-items:center;border-left:var(--hair) solid var(--rule)}
+.h-strip button:hover{color:var(--acc)}
+
+/* Navigator rows */
+.h-tree{width:var(--navigator);font-size:12px;opacity:.5;transition:opacity .15s}
+.h-tree.near,.h-tree:focus-within,.h-tree.solid{opacity:1}
+.h-tr{display:flex;align-items:center;min-height:var(--row);border-bottom:var(--hair) solid var(--rule)}
+.h-tr:last-child{border-bottom:0}
+.h-tr[hidden]{display:none}
+.h-tr .car{width:24px;height:var(--row);display:grid;place-items:center;color:var(--mute);flex:none}
+.h-tr .car svg{transition:transform .15s}.h-tr .car.open svg{transform:rotate(90deg)}
+.h-tr .nm{flex:1;display:flex;align-items:center;gap:8px;height:var(--row);padding:0 4px 0 0;text-align:left;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;overflow:hidden}
+.h-tr .nm em{font-style:normal;color:var(--mute);margin-left:auto}
+.h-tr .eye{width:var(--row);height:var(--row);display:grid;place-items:center;color:var(--mute);flex:none}
+.h-tr.sub .nm{font-size:11.5px;padding-left:10px}
+.h-tr.off .nm{opacity:.4}
+.h-tr.on{background:var(--ink);color:var(--bg)}.h-tr.on .eye,.h-tr.on .car,.h-tr.on em{color:inherit}
+.h-tr:not(.on) .nm:hover{color:var(--acc)}
+.h-sw{width:11px;height:11px;flex:none;border:1px solid rgba(0,0,0,.25)}
+
+/* Details panel */
+.h-side{background:var(--bg);border-left:var(--hair) solid var(--rule)}
+.h-blk{padding:var(--space-block-y) var(--space-block-x);border-bottom:var(--hair) solid var(--rule)}
+.h-blk>h2{margin:0 0 12px;font-size:11px;font-weight:500;letter-spacing:.22em;text-transform:uppercase;color:var(--mute)}
+.h-who{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.h-who h3{margin:0;font-size:15px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.h-who span:last-child{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.08em;margin-left:auto}
+
+/* Title block */
+.h-tb{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--ink);border:1px solid var(--ink)}
+.h-tb>div{padding:7px 9px;background:var(--bg)}
+.h-tb .w{grid-column:1/-1}
+.h-tb small{display:block;color:var(--mute);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase}
+.h-tb strong{font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+
+/* Readouts */
+dl.h-p{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;margin:0}
+dl.h-p dt{color:var(--mute);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;align-self:center}
+dl.h-p dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+dl.h-p dd i{font-style:normal;color:var(--mute);margin-left:4px}
+
+/* Parameter */
+.h-prm{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:2px 10px;align-items:center;margin-bottom:10px}
+.h-prm label{grid-column:1/-1;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.h-prm input[type=range]{width:100%;height:30px;margin:0;accent-color:var(--ink)}
+.h-num{display:flex;align-items:center;border:var(--hair) solid var(--rule);height:var(--row)}
+.h-num input{width:100%;border:0;background:transparent;padding:0 0 0 7px;font-size:15px;text-align:right;font-variant-numeric:tabular-nums;outline:none}
+.h-num i{font-style:normal;color:var(--mute);font-size:11px;padding:0 7px 0 4px}
+.h-num:focus-within{border-color:var(--ink)}
+
+/* Text button */
+.h-btn{min-height:var(--btn);padding:0 12px;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;background:none;border:1px solid var(--ink);cursor:pointer;color:var(--ink)}
+.h-btn:hover,.h-btn.on{background:var(--ink);color:var(--bg)}
+
+/* Collapsed rows */
+details>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px}
+details>summary::-webkit-details-marker{display:none}
+details>summary::after{content:'';flex:none;width:6px;height:6px;border-right:1.2px solid var(--mute);border-bottom:1.2px solid var(--mute);transform:rotate(-45deg);margin:0 3px 0 auto;transition:transform .15s}
+details[open]>summary::after{transform:rotate(45deg)}
+.h-more>summary{min-height:30px;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--mute)}
+.h-more>summary b{margin-left:auto;white-space:nowrap;font-weight:400;color:var(--ink);letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums;font-size:13px}
+.h-more>summary b+*{display:none}
+.h-more>summary:has(b)::after{margin-left:10px}
+.h-more>dl,.h-more>ol{margin-top:6px}
+.h-vh summary>span{display:block}
+.h-vh summary i{font-style:normal;color:var(--mute);font-size:12px;margin-left:8px}
+.h-vh ol{list-style:none;margin:8px 0 2px;padding:0}
+.h-vh li{display:grid;grid-template-columns:2.6em 7.2em minmax(0,1fr);gap:8px;padding:5px 0;border-top:var(--hair) solid var(--rule);font-size:12px}
+.h-vh li span,.h-vh li em{color:var(--mute);font-style:normal}
+
+/* Empty / loading */
+.h-load{display:grid;place-items:center;color:var(--mute);text-transform:uppercase;letter-spacing:.1em}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.h-tbar svg,.h-strip svg,.h-tr .eye svg{width:var(--icon);height:var(--icon)}
+.h-strip button{flex:none}
+
+.con line,.con path{stroke:var(--acc);stroke-width:1;fill:none;vector-effect:non-scaling-stroke}.con .ax{stroke-dasharray:6 4}.con .ref{stroke:var(--mute);stroke-dasharray:2 3}.con circle{fill:none;stroke:var(--acc);stroke-width:.75;vector-effect:non-scaling-stroke;stroke-dasharray:2 2;opacity:.8}.con .clr{fill:none;stroke:var(--mute);stroke-dasharray:4 4;vector-effect:non-scaling-stroke}.con text{fill:var(--acc);font-family:var(--font-mono);font-weight:600;paint-order:stroke;stroke:var(--view);stroke-width:3px;stroke-linejoin:round}
+.h-rng{position:relative;display:inline-flex;align-items:center;--x:calc(8px + (100% - 16px) * var(--mid,.5))}.h-rng input[type=range]{margin:0;position:relative;z-index:1;background:transparent}
+.h-rng::before{content:'';position:absolute;left:var(--x);top:2px;bottom:2px;width:1px;background:var(--mute);pointer-events:none}.h-rng.at::before{background:var(--acc)}
+.h-mid{position:absolute;left:var(--x);bottom:0;width:12px;height:7px;margin-left:-6px;padding:0;border:0;background:none;cursor:pointer;z-index:2}.h-mid:hover{background:color-mix(in srgb,var(--acc) 25%,transparent)}
+.h-strip .h-rng{margin:0 6px}
+
+/* Title block carries the Hash mark */
+.h-tb>div:first-child{position:relative}.h-tb>div:first-child::after{content:"";position:absolute;right:9px;top:50%;transform:translateY(-50%);width:20px;height:18px;background:var(--ink);-webkit-mask:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNi4zMjMgMzIiIHdpZHRoPSIzNi4zMjMiIGhlaWdodD0iMzIiPjxnIGZpbGw9IiMwMDAiPjxjaXJjbGUgY3g9IjguNzA0IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMjAuMTQ5IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMzEuNTk0IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iNi43MTYiIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIxOC4xNjEiIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIyOS42MDciIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSI0LjcyOSIgY3k9IjI3LjI3MSIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIxNi4xNzQiIGN5PSIyNy4yNzEiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMjcuNjE5IiBjeT0iMjcuMjcxIiByPSI0LjcyOSIvPjwvZz48L3N2Zz4=") center/contain no-repeat;mask:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNi4zMjMgMzIiIHdpZHRoPSIzNi4zMjMiIGhlaWdodD0iMzIiPjxnIGZpbGw9IiMwMDAiPjxjaXJjbGUgY3g9IjguNzA0IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMjAuMTQ5IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMzEuNTk0IiBjeT0iNC43MjkiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iNi43MTYiIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIxOC4xNjEiIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIyOS42MDciIGN5PSIxNiIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSI0LjcyOSIgY3k9IjI3LjI3MSIgcj0iNC43MjkiLz48Y2lyY2xlIGN4PSIxNi4xNzQiIGN5PSIyNy4yNzEiIHI9IjQuNzI5Ii8+PGNpcmNsZSBjeD0iMjcuNjE5IiBjeT0iMjcuMjcxIiByPSI0LjcyOSIvPjwvZz48L3N2Zz4=") center/contain no-repeat}
+body{font-size:var(--fs)}</style>
+<style>
+/* Page layout. Sizes and colours come from the tokens above. */
+html,body{height:100%}
+#app{display:grid;grid-template-columns:minmax(0,1fr) 0;min-height:100vh}
+#view{position:sticky;top:0;height:100vh;touch-action:none}
+#side{position:relative;display:none;height:100vh}
+#sidein{height:100%;overflow:auto}
+#grip{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:3}
+#grip:focus-visible{outline:2px solid var(--acc)}
+#tree{left:12px;top:12px;max-height:calc(100% - 170px);overflow:auto}
+#strips{position:absolute;left:var(--space-inset);bottom:calc(var(--space-inset) + var(--toolbar) + var(--space-2));display:flex;flex-direction:column-reverse;align-items:flex-start;gap:var(--space-1);pointer-events:none}
+#strips>.h-ov{pointer-events:auto}
+#strips>.h-ov[hidden]{display:none}
+#bar{position:absolute;left:0;top:0;height:2px;width:0;background:var(--acc);opacity:0;transition:opacity .15s;pointer-events:none}
+#bar.on{opacity:1}
+#drop{position:absolute;inset:0;display:none;font-size:15px;background:color-mix(in srgb,var(--view) 86%,transparent);pointer-events:none}
+#view.drag #drop{display:grid}
+.h-strip button.on{background:var(--ink);color:var(--bg)}
+.h-strip input[type=range].long{width:calc(var(--navigator) - 12px)}
+.h-corner.warn{color:var(--acc)}
+.h-tbar button:disabled{opacity:.25;cursor:default;color:inherit}
+#sum{color:var(--acc);font-size:12px;margin:10px 0 0;text-transform:uppercase;letter-spacing:.06em}
+#sum:empty{display:none}
+.grp{border-top:var(--hair) solid var(--rule)}
+.grp:last-child{border-bottom:var(--hair) solid var(--rule)}
+.grp>.body{padding:8px 0 6px}
+.grp .h-more{margin-top:2px}
+.h-prm label u{text-decoration:none;font-weight:600;margin-right:7px;letter-spacing:.04em}
+.h-prm label u.x{color:var(--axis-x)}.h-prm label u.y{color:var(--axis-y)}.h-prm label u.z{color:var(--axis-z)}
+.h-prm.one{grid-template-columns:minmax(0,1fr)}
+.h-prm.dim{opacity:.3;pointer-events:none}
+.h-prm .h-rng{display:flex}
+.h-sel{display:flex;align-items:center;border:var(--hair) solid var(--rule);height:var(--row)}
+.h-sel[hidden],.h-btn[hidden]{display:none}
+.h-sel select,.h-sel input{flex:1;width:100%;height:100%;border:0;background:transparent;padding:0 7px;font-size:13px;outline:none}
+.h-sel select option{background:var(--bg);color:var(--ink)}
+.h-sel:focus-within{border-color:var(--ink)}
+.h-sel input[type=color]{padding:3px 4px;cursor:pointer}
+.h-icons{display:inline-flex;border:var(--hair) solid var(--rule)}
+.h-icons button{width:var(--icon-btn);height:var(--toolbar);display:grid;place-items:center;background:none;border:0;cursor:pointer;padding:0;font-size:11px;font-weight:600}
+.h-icons button+button{border-left:var(--hair) solid var(--rule)}
+.h-icons button:hover{color:var(--acc)}
+.h-icons button.on{background:var(--ink);color:var(--bg)}
+.h-icons button:disabled,.h-btn:disabled{opacity:.3;cursor:default;pointer-events:none}
+.h-icons button[data-ax]{box-shadow:inset 0 -2px 0 var(--c)}
+.h-btn.s{min-height:var(--toolbar);padding:0 8px;font-size:10.5px;border-width:var(--hair);border-color:var(--rule)}
+#ln,#fn{min-width:30ch}
+.h-tr.cur:not(.on) .nm{color:var(--acc)}
+.h-strip button:disabled{opacity:.3;pointer-events:none}
+.h-blk>h2{display:flex;align-items:center;gap:var(--space-2)}
+.h-blk>h2>span{margin-left:auto}
+.h-foot{color:var(--mute);font-size:11px;margin:0;letter-spacing:.08em}
+@media (max-width:860px){
+  #app{display:block}#view{position:relative;height:60vh}#side{height:auto}#sidein{height:auto;overflow:visible}#grip{display:none}
+}
+#app.plotting [data-for=print],#app:not(.plotting) [data-for=plot]{display:none}
+.h-blk>h2>span[data-for]{margin-left:0}
+@media (hover:none){.h-tree{opacity:1}}
+</style>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access"]}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="app">
+<div class="h-view" id="view">
+<div id="bar"></div>
+<div class="h-ov h-tree" id="tree"></div>
+<div id="strips">
+<div class="h-ov static" id="s-layer" hidden><div class="h-strip"><span id="ln">Layer</span><input type="range" class="long" id="lr" min="1" max="1" step="1" value="1" aria-label="Layer"><input type="number" id="lv" min="1" max="1" step="1" value="1" aria-label="Layer number"><button data-for="print" id="lone" title="This layer only" aria-label="This layer only" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 8h12" stroke-width="2.4"/><path d="M2 4h12M2 12h12" opacity=".45"/></svg></button></div></div>
+<div class="h-ov static" id="s-sec" hidden><div class="h-strip"><span id="sn">Section</span><input type="range" id="sr" min="0" max="1" step="0.1" value="0" data-mid="0" aria-label="Section offset"><input type="number" id="sv" step="0.1" value="0" aria-label="Section offset mm"><em>mm</em><button id="sflip" title="Flip side" aria-label="Flip side"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 2v12M5 5 2 8l3 3M11 5l3 3-3 3"/></svg></button><button id="soff" title="Section off" aria-label="Section off"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button></div></div>
+<div class="h-ov static" id="s-move" hidden><div class="h-strip"><span id="mn">Move</span><button id="mturn" title="Quarter turn" aria-label="Quarter turn"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M12.8 9.5A5 5 0 1 1 12 4.6M13 2.5v3h-3"/></svg></button><button id="mcopy" title="Copy this part (N)" aria-label="Copy part"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="5.5" y="5.5" width="8" height="8"/><path d="M10.5 3.5v-1h-8v8h1"/></svg></button><button id="mdel" title="Remove this part (Delete)" aria-label="Remove part"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.6 9h5.8l.6-9M6.8 7v4M9.2 7v4"/></svg></button><button id="moff" title="Move off (Esc)" aria-label="Move off"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button></div></div>
+<div class="h-ov static" id="s-face" hidden><div class="h-strip"><span id="fn">Face</span><button id="fopen" title="Open this face to show the infill (O)" aria-label="Open face" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3 3.5v9.5h10V3.5"/><path d="M6 6.5v3.5M8 6.5v3.5M10 6.5v3.5" opacity=".55"/></svg></button><button id="fflat" title="Lay this face on the plate (L)" aria-label="Lay flat"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 13.5h12M8 2v7.5M5.5 7 8 9.5 10.5 7"/></svg></button><button id="fclr" title="Clear selection (Esc)" aria-label="Clear selection"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button></div></div>
+</div>
+<div class="h-ov" style="left:10px;bottom:10px"><div class="h-tbar" id="tbar"><button id="b-open" title="Open STL, SVG, DXF, HPGL or a picture" aria-label="Open files"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg></button><button id="b-plot" title="Pen plotter (W)" aria-label="Pen plotter" class="act" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3 13l1-3.5L11 2.5 13.5 5 6.5 12zM9.5 4l2.5 2.5M8 13.5h5.5"/></svg></button><button data-for="print" id="b-move" class="act" title="Move parts (M)" aria-label="Move parts" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 2v12M2 8h12M6 4l2-2 2 2M6 12l2 2 2-2M4 6 2 8l2 2M12 6l2 2-2 2"/></svg></button><button data-for="print" id="b-arr" title="Arrange every part, on as many plates as it takes (A)" aria-label="Arrange parts"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2.5" y="2.5" width="6" height="4.5"/><rect x="10.5" y="2.5" width="3" height="4.5"/><rect x="2.5" y="9" width="3" height="4.5"/><rect x="7.5" y="9" width="6" height="4.5"/></svg></button><i data-for="print"></i><button data-for="print" id="b-prev" class="act" title="Toolpaths (R)" aria-label="Toolpaths" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 2.5 14 5.5 8 8.5 2 5.5zM2 8l6 3 6-3M2 10.5l6 3 6-3"/></svg></button><i data-for="print"></i><button data-for="print" data-ax="x" style="--c:var(--axis-x)" title="Section X" aria-label="Section X">X</button><button data-for="print" data-ax="y" style="--c:var(--axis-y)" title="Section Y" aria-label="Section Y">Y</button><button data-for="print" data-ax="z" style="--c:var(--axis-z)" title="Section Z" aria-label="Section Z">Z</button><i></i><button id="b-fit" title="Fit (F)" aria-label="Fit"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 5.5V2h3.5M10.5 2H14v3.5M14 10.5V14h-3.5M5.5 14H2v-3.5"/><rect x="5.5" y="5.5" width="5" height="5"/></svg></button><button id="b-home" title="Whole plate (H)" aria-label="Whole plate"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 8 8 3l5.5 5M4 7v6.5h8V7"/></svg></button><button data-for="print" data-tg="edges" class="on" title="Face outlines (E)" aria-label="Face outlines" aria-pressed="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 5 8 2l5.5 3v6L8 14l-5.5-3zM2.5 5 8 8l5.5-3M8 8v6"/></svg></button><button data-tg="plate" class="on" title="Plate" aria-label="Plate" aria-pressed="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2 2h12v12H2zM6 2v12M10 2v12M2 6h12M2 10h12"/></svg></button><button data-for="print" data-tg="dims" class="on" title="Dimensions (D)" aria-label="Dimensions" aria-pressed="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 4.5v7M14 4.5v7M2 8h12M4.5 6 2.5 8l2 2M11.5 6l2 2-2 2"/></svg></button><button data-tg="travel" title="Travel moves (T)" aria-label="Travel moves" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2 1.6"><path d="M2 12.5 6 3.5l4 9 4-9"/></svg></button><i></i><button id="b-save" title="Save print file" aria-label="Save print file"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 2v8M5 7l3 3 3-3M2.5 11v2.5h11V11"/></svg></button><button id="b-send" title="Printer" aria-label="Printer"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4.5 6V2.5h7V6M4.5 11h-2V6h11v5h-2M4.5 9h7v4.5h-7z"/></svg></button></div></div>
+<span class="h-corner" id="corner">mm · Z up</span>
+<button class="h-ov" id="ptg" style="right:10px;bottom:10px;width:28px;height:26px;display:grid;place-items:center" title="Details panel (P)" aria-label="Show details panel" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="2.5" width="12" height="11"/><path d="M10 2.5v11M6.8 6 4.8 8l2 2"/></svg></button>
+<div class="h-load" id="drop">Drop files</div>
+<input type="file" id="file" accept=".stl,.svg,.dxf,.plt,.hpgl,.hpg,.png,.jpg,.jpeg,.webp,model/stl,image/svg+xml" multiple hidden>
+</div>
+<aside class="h-side" id="side"><div id="grip" role="separator" aria-orientation="vertical" aria-label="Panel width" tabindex="0"></div><div id="sidein">
+<div class="h-blk"><div class="h-tb"><div class="w"><small data-for="print">Part</small><small data-for="plot">Drawing</small><strong id="t-name">Sample block</strong></div><div><small>Printer</small><strong>Bambu Lab A1 · 0.4</strong></div><div><small>Date</small><strong id="t-date"></strong></div><div class="w"><details class="h-vh"><summary><span><small>Version history</small><strong id="t-v"></strong><i id="t-note"></i></span></summary><ol id="t-hist"></ol></details></div></div></div>
+<div class="h-blk"><h2><span data-for="print">Print</span><span data-for="plot">Plot</span></h2><dl class="h-p" id="stats"></dl><p id="sum"></p><details class="h-more" style="margin-top:12px"><summary><span data-for="print">By line type</span><span data-for="plot">By pen</span></summary><dl class="h-p" id="byf"></dl></details></div>
+<div class="h-blk" data-for="plot"><h2>Drawing <span class="h-icons"><button id="d-open" title="Open a drawing: SVG, DXF, HPGL or a picture" aria-label="Open a drawing"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg></button><button id="d-fit" title="Fit to the paper" aria-label="Fit to the paper"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 5.5V2h3.5M10.5 2H14v3.5M14 10.5V14h-3.5M5.5 14H2v-3.5M5 11 11 5M8.5 5H11v2.5M7.5 11H5V8.5"/></svg></button><button id="d-turn" title="Quarter turn" aria-label="Quarter turn"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M12.8 9.5A5 5 0 1 1 12 4.6M13 2.5v3h-3"/></svg></button><button id="d-land" title="Paper on its side" aria-label="Paper on its side" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="4" width="13" height="8.5"/><path d="M11 4v3h3.5"/></svg></button><button id="d-test" title="Test sheet" aria-label="Test sheet"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2.5" y="2.5" width="11" height="11"/><path d="M8 5v6M5 8h6"/></svg></button></span></h2><div id="drows"></div></div>
+<div class="h-blk" data-for="plot"><h2>Pen <span class="h-icons"><button id="p-def" title="Back to the first settings" aria-label="Back to the first settings"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3.2 9.5A5 5 0 1 0 4 4.6M3 2.5v3h3"/></svg></button></span></h2><div id="pgroups"></div></div>
+<div class="h-blk" data-for="print"><h2>Settings <span class="h-icons"><button id="b-def" title="Back to A1 defaults" aria-label="Back to A1 defaults"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3.2 9.5A5 5 0 1 0 4 4.6M3 2.5v3h3"/></svg></button></span></h2><div id="groups"></div></div>
+<div class="h-blk" data-for="print"><h2>Model <span class="h-icons"><button id="b-copy" title="Copy this part (N)" aria-label="Copy part"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="5.5" y="5.5" width="8" height="8"/><path d="M10.5 3.5v-1h-8v8h1"/></svg></button><button id="b-del" title="Remove this part (Delete)" aria-label="Remove part"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.6 9h5.8l.6-9M6.8 7v4M9.2 7v4"/></svg></button><button id="b-lock" title="Scale X, Y and Z together" aria-label="Scale together" aria-pressed="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M5 7.5v-2a3 3 0 0 1 6 0v2M3.5 7.5h9v6h-9z"/></svg></button><button id="b-mreset" title="Reset position, turn and scale" aria-label="Reset model"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3.2 9.5A5 5 0 1 0 4 4.6M3 2.5v3h3"/></svg></button></span></h2><div id="mrows"></div></div>
+<div class="h-blk" id="printer"></div>
+<div class="h-blk"><p class="h-foot" id="foot"></p></div>
+</div></aside>
+</div>
+<script type="module" src="./app.js"></script>
+</body></html>

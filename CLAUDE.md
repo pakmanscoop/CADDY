@@ -13,3 +13,13 @@
 - Feedback lives on the model: when the person writes in the thread, db_list the artifact's `notes` collection (open = status "open"), read each note's `shot`/`imgs` (`/_blob/<id>`, read_asset) and db_get `state/view` (their current parameters, section, render mode, hidden parts, camera). Make every open change in the MODEL (bake changed parameters into it), append one version, republish, then db_write each handled note with `status:"done"` and a one-line `reply`, and reply in the thread by note number. A pasted sheet image is the same notes by hand (no 3D points: ask or infer from the image).
 - `docs/model-rules.md` is the rule book every model thread reads (the plugin's caddy-3d-viewer skill only points to it on raw.githubusercontent.com, stable branch). Change thread behaviour there, not in the plugin, and push to stable.
 - Self-update: browsers may keep `caddy3d@1/viewer/caddy.js` for up to 7 days. When loaded from that alias URL, `mount` first imports `caddy3d@1/viewer/version.js?t=<now>` (never browser-cached; 1.5 s timeout) and, if a newer 1.x exists, mounts with that exact version instead. Keep `mount`'s signature and `version.js` stable within major 1.
+
+# Slicer A1 (`slicer/`)
+
+- A separate tool for the Bambu Lab A1; nothing in `slicer/` is in the `caddy3d` npm package and it never changes `viewer/caddy.js`. Read `slicer/README.md` first.
+- Never commit `slicer/profiles/bambu-a1.json` (Bambu's AGPL profile data). Build it with `node slicer/tools/make-profile.mjs`; ship it only inside the private artifact.
+- Same performance rules as the viewer: render on demand; the layer slider, toggles, face states and sections change a draw count, a uniform or one texel, never geometry.
+- Several parts: the engine cuts and plans each different shape (mesh, turn, scale, open faces) once, in the part's own frame, and sets it down at every place it stands. Moving a part must only re-write the G-code, and copies must share GPU buffers. One print file per plate.
+- Pen plotter (`slicer/plot/`): a plot never heats the nozzle or feeds filament, homes Z only at the plate's front edge (the pen hangs in front of the nozzle), and moves across only with the pen up. `plot.test.mjs` runs the file on paper to hold this; keep it that way.
+- Before publishing run `node --test slicer/test/engine.test.mjs slicer/test/plot.test.mjs`, `python3 slicer/test/bridge_test.py` and `node slicer/test/page-check.mjs`. Bump `TOOL` and `HISTORY` in `slicer/app.js` and the `tool-version` meta in `slicer/index.html`.
+- Starting a print, pausing, stopping or jogging a real printer is the person's action, never a test step.
