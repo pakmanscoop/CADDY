@@ -10,7 +10,7 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 export {THREE};
-export const VERSION='1.7.0';
+export const VERSION='1.8.0';
 /* Self-update. Pages import caddy3d@1, and browsers may keep that copy for up to 7 days. When loaded from that URL,
    ask the CDN for viewer/version.js (tiny, never browser-cached) and, if a newer 1.x exists, mount with that exact version. */
 const CDN='https://cdn.jsdelivr.net/npm/caddy3d@',ALIAS=import.meta.url.startsWith(CDN+'1/');
@@ -290,6 +290,7 @@ dl.p dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .prm input[type=range]{width:100%;height:30px;margin:0;accent-color:var(--ink)}
 .prm .ptx,.prm .psel{grid-column:1/-1;width:100%;height:32px;border:var(--hair);border-radius:0;background:transparent;color:var(--ink);font:inherit;font-size:15px;padding:0 7px;box-sizing:border-box}
 .prm .ptx:focus,.prm .psel:focus{outline:none;border-color:var(--ink)}
+.prm .pta{height:auto;min-height:56px;padding:6px 7px;line-height:1.35;resize:vertical;white-space:pre}
 .opt{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px}
 .opt button,.pbtn{min-height:30px;padding:4px 10px;border:var(--hair);border-radius:0;background:transparent;color:var(--ink);font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-align:left}
 .opt button:hover,.pbtn:hover{border-color:var(--ink)}
@@ -655,7 +656,7 @@ function propsHTML(pr,extra){
   <details class="more pm"${propsOpen?' open':''}><summary>Volume · mass<b>${vm}</b></summary><dl class="p"><dt>Volume</dt><dd>${fmt(pr.vol/1000,2)} cm³</dd>${pr.mass!=null?`<dt>Mass</dt><dd>${fmt(pr.mass,1)} g</dd>`:''}<dt>Surface</dt><dd>${fmt(pr.area/100,1)} cm²</dd><dt>Centre of mass</dt><dd>${fmt(pr.com.x,1)}, ${fmt(pr.com.y,1)}, ${fmt(pr.com.z,1)}</dd></dl></details>`}
 document.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('pm'))propsOpen=e.target.open},true);
 /* Parameter controls. Default: slider + number {key,label,min,max,step,value,unit}.
-   type:'text' {key,label,type:'text',value:'…',max:80}: a typed string (P holds the string).
+   type:'text' {key,label,type:'text',value:'…',max:80}: a typed string (P holds the string); lines:3 makes it a multi-line box (line breaks are \n).
    type:'select' {key,label,type:'select',options:['a','b'] or [{value,label}],value}: a list (P holds the option's value).
    type:'choice' same options as select, shown as buttons (an option may add color:'#hex' for a swatch).
    Any param: show:P=>bool hides it unless true; label may be a function of P; config:true puts it in the
@@ -670,6 +671,7 @@ function prmClean(pr,v){if(pr.type==='text')return typeof v==='string'?v.slice(0
   if(v===null||v===''||typeof v==='boolean')return undefined;const n=+v;return isFinite(n)?Math.min(pr.max,Math.max(pr.min,n)):undefined}
 const hasShow=MODEL.components.some(c=>c.params.some(p=>p.show||typeof p.label==='function'));
 function prmHTML(c,p){const v=P[c.id][p.key],L=prmLab(p),lab=`<label for="p_${p.key}">${esc(L)}</label>`;
+  if(p.type==='text'&&p.lines>1)return `<div class="prm">${lab}<textarea class="ptx pta" id="p_${p.key}" data-k="${p.key}" rows="${Math.min(12,p.lines)}" maxlength="${p.max||80}" spellcheck="false">${esc(v)}</textarea></div>`;
   if(p.type==='text')return `<div class="prm">${lab}<input class="ptx" type="text" id="p_${p.key}" data-k="${p.key}" maxlength="${p.max||80}" value="${esc(v)}" spellcheck="false" autocomplete="off"></div>`;
   if(p.type==='select')return `<div class="prm">${lab}<select class="psel" id="p_${p.key}" data-k="${p.key}">${prmOpts(p).map(o=>`<option value="${esc(o.value)}"${String(o.value)===String(v)?' selected':''}>${esc(o.label)}</option>`).join('')}</select></div>`;
   if(p.type==='choice')return `<div class="prm"><label>${esc(L)}</label><div class="opt" role="group" aria-label="${esc(L)}">${prmOpts(p).map(o=>`<button type="button" data-k="${p.key}" data-v="${esc(o.value)}" aria-pressed="${String(o.value)===String(v)}">${o.color?`<span class="sw" style="background:${esc(o.color)}"></span>`:''}${esc(o.label)}</button>`).join('')}</div></div>`;
